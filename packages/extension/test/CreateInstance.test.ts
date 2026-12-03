@@ -216,6 +216,7 @@ test('scrolls keyboard focus into view', async () => {
   expect(instance.getComponentState().rowIndex).toBe(10)
   expect(instance.getComponentState().scrollTop).toBeGreaterThan(0)
   expect(instance.renderScrollPosition()).toEqual(['.ScrollContainer', instance.getComponentState().scrollTop])
+  expect(instance.renderScrollPosition()).toEqual([])
 })
 
 test('renders a viewport-sized window and the final absolute row for a million rows', async () => {
@@ -238,6 +239,15 @@ test('renders a viewport-sized window and the final absolute row for a million r
 test('binds native scrolling on the CSV scroll container', async () => {
   const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na\nb')
   expect(instance.render()).toContainEqual(expect.objectContaining({ className: 'ScrollContainer', onScroll: 'handleScroll' }))
+})
+
+test('updates the visible rows without requesting a scroll on native scroll events', async () => {
+  const lines = ['key', ...Array.from({ length: 240 }, (_, index) => 'row ' + (index + 1))]
+  const instance = await createInstanceWithReadFile(createContext(), async () => lines.join('\n'))
+  expect(instance.render()).not.toContainEqual(expect.objectContaining({ name: 'cell:239:1' }))
+  instance.handleScroll(4_220, 600, 0)
+  expect(instance.render()).toContainEqual(expect.objectContaining({ name: 'cell:239:1' }))
+  expect(instance.renderScrollPosition()).toEqual([])
 })
 
 test('clamps wheel scrolling to the content bounds', async () => {
