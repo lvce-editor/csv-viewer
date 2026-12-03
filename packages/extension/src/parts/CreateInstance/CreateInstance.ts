@@ -21,11 +21,11 @@ export interface CsvViewInstance extends VirtualDomViewInstance {
   readonly handleDoubleClick: (name: unknown) => void
   readonly handleEditorKeyDown: (name: unknown, key: unknown) => void
   readonly handleKeyDown: (name: unknown, key: unknown) => void
-  readonly handleScroll: (scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown) => void
+  readonly handleScroll: (scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown, revision?: unknown) => void
   readonly handleWheel: (deltaY: unknown) => void
   readonly isDirty: () => boolean
   readonly renderFocus: () => string
-  readonly renderScrollPosition: () => readonly [string, number]
+  readonly renderScrollPosition: () => readonly [] | readonly [string, number]
   readonly save: () => Promise<void>
   readonly saveState: () => unknown
   readonly setComponentState: (state: CsvViewState) => void
@@ -142,6 +142,8 @@ export const createInstanceWithReadFile = async (
     value: typeof savedState?.value === 'string' ? savedState.value : '',
     viewportHeight: 600,
   }
+  let scrollRevision = 0
+  let requestedScrollTop: number | undefined
   let contextMenuTarget: { readonly columnIndex: number; readonly rowIndex: number } | undefined
 
   const getContent = (): string => {
@@ -158,6 +160,15 @@ export const createInstanceWithReadFile = async (
       ...state,
       ...newState,
     }
+  }
+
+  const requestScroll = (scrollTop: number): void => {
+    if (scrollTop === state.scrollTop) {
+      return
+    }
+    scrollRevision++
+    requestedScrollTop = scrollTop
+    updateState({ scrollTop })
   }
 
   const requestFocus = (selector: string): void => {
@@ -422,11 +433,15 @@ export const createInstanceWithReadFile = async (
       }
       columnIndex = Math.min(header.length, Math.max(1, columnIndex))
       const nextScrollTop = getScrollTopForRow(rowIndex, state.scrollTop, state.viewportHeight)
-      updateState({ scrollTop: nextScrollTop })
+      requestScroll(nextScrollTop)
       focusCell(rowIndex, columnIndex)
     },
-    handleScroll(scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown): void {
+    handleScroll(scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown, revision?: unknown): void {
       if (typeof scrollTop !== 'number' || typeof viewportHeight !== 'number' || typeof scrollLeft !== 'number') {
+        return
+      }
+      // A newer keyboard scroll may already have advanced the virtual rows.
+      if (revision !== undefined && revision !== String(scrollRevision)) {
         return
       }
       updateState({ scrollLeft, scrollTop, viewportHeight })
@@ -437,19 +452,21 @@ export const createInstanceWithReadFile = async (
       }
       const maxScrollTop = Math.max(0, Math.max(1, state.cells.length) * 20 - state.viewportHeight)
       const scrollTop = Math.min(Math.max(state.scrollTop + deltaY, 0), maxScrollTop)
-      updateState({ scrollTop })
+      requestScroll(scrollTop)
     },
     isDirty(): boolean {
       return getContent() !== savedContent
     },
     render(): readonly VirtualDomNode[] {
-      return renderCsv(state)
+      return renderCsv(state, scrollRevision)
     },
     renderFocus(): string {
       return state.focusSelector
     },
-    renderScrollPosition(): readonly [string, number] {
-      return ['.ScrollContainer', state.scrollTop]
+    renderScrollPosition(): readonly [] | readonly [string, number] {
+      const scrollTop = requestedScrollTop
+      requestedScrollTop = undefined
+      return scrollTop === undefined ? [] : ['.ScrollContainer', scrollTop]
     },
     async save(): Promise<void> {
       const content = getContent()

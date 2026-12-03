@@ -216,6 +216,23 @@ test('scrolls keyboard focus into view', async () => {
   expect(instance.getComponentState().rowIndex).toBe(10)
   expect(instance.getComponentState().scrollTop).toBeGreaterThan(0)
   expect(instance.renderScrollPosition()).toEqual(['.ScrollContainer', instance.getComponentState().scrollTop])
+  expect(instance.renderScrollPosition()).toEqual([])
+})
+
+test('keeps the latest keyboard scroll when the browser reports an earlier request', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na\nb\nc')
+  instance.handleScroll(0, 40, 0)
+  instance.handleKeyDown('cell:0:1', 'ArrowDown')
+  expect(instance.renderScrollPosition()).toEqual(['.ScrollContainer', 20])
+  instance.handleKeyDown('cell:1:1', 'ArrowDown')
+  expect(instance.renderScrollPosition()).toEqual(['.ScrollContainer', 40])
+
+  expect(instance.render()).toContainEqual(expect.objectContaining({ className: 'ScrollContainer', 'data-scrollRevision': '2' }))
+  instance.handleScroll(20, 40, 0, '1')
+  expect(instance.getComponentState().scrollTop).toBe(40)
+  instance.handleScroll(40, 40, 0, '2')
+  instance.handleScroll(20, 40, 0, '2')
+  expect(instance.getComponentState().scrollTop).toBe(20)
 })
 
 test('renders a viewport-sized window and the final absolute row for a million rows', async () => {
@@ -233,6 +250,20 @@ test('renders a viewport-sized window and the final absolute row for a million r
   expect(dom).toContainEqual(
     expect.objectContaining({ childCount: 80, className: 'TableBody', style: 'height: 20000000px; position: relative;' }),
   )
+})
+
+test('binds native scrolling on the CSV scroll container', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na\nb')
+  expect(instance.render()).toContainEqual(expect.objectContaining({ className: 'ScrollContainer', onScroll: 'handleScroll' }))
+})
+
+test('updates the visible rows without requesting a scroll on native scroll events', async () => {
+  const lines = ['key', ...Array.from({ length: 240 }, (_, index) => 'row ' + (index + 1))]
+  const instance = await createInstanceWithReadFile(createContext(), async () => lines.join('\n'))
+  expect(instance.render()).not.toContainEqual(expect.objectContaining({ name: 'cell:239:1' }))
+  instance.handleScroll(4220, 600, 0)
+  expect(instance.render()).toContainEqual(expect.objectContaining({ name: 'cell:239:1' }))
+  expect(instance.renderScrollPosition()).toEqual([])
 })
 
 test('clamps wheel scrolling to the content bounds', async () => {
