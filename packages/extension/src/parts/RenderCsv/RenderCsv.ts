@@ -51,6 +51,7 @@ const tableNode: VirtualDomNode = {
 const scrollContainerNode: VirtualDomNode = {
   childCount: 1,
   className: 'ScrollContainer',
+  onScroll: 'handleScroll',
   type: VirtualDomElements.Div,
 }
 

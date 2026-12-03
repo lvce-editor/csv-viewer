@@ -235,6 +235,11 @@ test('renders a viewport-sized window and the final absolute row for a million r
   )
 })
 
+test('binds native scrolling on the CSV scroll container', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na\nb')
+  expect(instance.render()).toContainEqual(expect.objectContaining({ className: 'ScrollContainer', onScroll: 'handleScroll' }))
+})
+
 test('clamps wheel scrolling to the content bounds', async () => {
   const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na\nb')
   instance.handleWheel(10_000)
