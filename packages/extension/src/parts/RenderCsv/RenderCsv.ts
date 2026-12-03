@@ -8,6 +8,7 @@ const handleKeyDown = 'handleKeyDown'
 const handleEditorKeyDown = 'handleEditorKeyDown'
 const handleClick = 'handleClick'
 const handleContextMenu = 'handleContextMenu'
+const handleScroll = 'handleScroll'
 const rowHeight = 20
 const overscan = 50
 
@@ -51,7 +52,7 @@ const tableNode: VirtualDomNode = {
 const scrollContainerNode: VirtualDomNode = {
   childCount: 1,
   className: 'ScrollContainer',
-  onScroll: 'handleScroll',
+  onScroll: handleScroll,
   type: VirtualDomElements.Div,
 }
 
