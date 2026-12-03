@@ -245,7 +245,7 @@ test('updates the visible rows without requesting a scroll on native scroll even
   const lines = ['key', ...Array.from({ length: 240 }, (_, index) => 'row ' + (index + 1))]
   const instance = await createInstanceWithReadFile(createContext(), async () => lines.join('\n'))
   expect(instance.render()).not.toContainEqual(expect.objectContaining({ name: 'cell:239:1' }))
-  instance.handleScroll(4_220, 600, 0)
+  instance.handleScroll(4220, 600, 0)
   expect(instance.render()).toContainEqual(expect.objectContaining({ name: 'cell:239:1' }))
   expect(instance.renderScrollPosition()).toEqual([])
 })
