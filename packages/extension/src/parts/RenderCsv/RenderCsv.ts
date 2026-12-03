@@ -188,7 +188,7 @@ const renderTextAreaIfNeeded = (state: Readonly<CsvViewState>): readonly Virtual
   return textArea ? [renderTextArea(state)] : []
 }
 
-export const renderCsv = (state: Readonly<CsvViewState>): readonly VirtualDomNode[] => {
+export const renderCsv = (state: Readonly<CsvViewState>, scrollRevision: number): readonly VirtualDomNode[] => {
   const { header, textArea } = state
   return [
     {
@@ -201,7 +201,7 @@ export const renderCsv = (state: Readonly<CsvViewState>): readonly VirtualDomNod
     text('Add row'),
     addColumnButtonNode,
     text('Add column'),
-    scrollContainerNode,
+    { ...scrollContainerNode, 'data-scrollRevision': String(scrollRevision) },
     tableNode,
     ...renderHead(header),
     ...renderBody(state),

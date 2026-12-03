@@ -21,7 +21,7 @@ export interface CsvViewInstance extends VirtualDomViewInstance {
   readonly handleDoubleClick: (name: unknown) => void
   readonly handleEditorKeyDown: (name: unknown, key: unknown) => void
   readonly handleKeyDown: (name: unknown, key: unknown) => void
-  readonly handleScroll: (scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown) => void
+  readonly handleScroll: (scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown, revision?: unknown) => void
   readonly handleWheel: (deltaY: unknown) => void
   readonly isDirty: () => boolean
   readonly renderFocus: () => string
@@ -142,6 +142,7 @@ export const createInstanceWithReadFile = async (
     value: typeof savedState?.value === 'string' ? savedState.value : '',
     viewportHeight: 600,
   }
+  let scrollRevision = 0
   let requestedScrollTop: number | undefined
   let contextMenuTarget: { readonly columnIndex: number; readonly rowIndex: number } | undefined
 
@@ -165,6 +166,7 @@ export const createInstanceWithReadFile = async (
     if (scrollTop === state.scrollTop) {
       return
     }
+    scrollRevision++
     requestedScrollTop = scrollTop
     updateState({ scrollTop })
   }
@@ -434,8 +436,12 @@ export const createInstanceWithReadFile = async (
       requestScroll(nextScrollTop)
       focusCell(rowIndex, columnIndex)
     },
-    handleScroll(scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown): void {
+    handleScroll(scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown, revision?: unknown): void {
       if (typeof scrollTop !== 'number' || typeof viewportHeight !== 'number' || typeof scrollLeft !== 'number') {
+        return
+      }
+      // A newer keyboard scroll may already have advanced the virtual rows.
+      if (revision !== undefined && revision !== String(scrollRevision)) {
         return
       }
       updateState({ scrollLeft, scrollTop, viewportHeight })
@@ -452,7 +458,7 @@ export const createInstanceWithReadFile = async (
       return getContent() !== savedContent
     },
     render(): readonly VirtualDomNode[] {
-      return renderCsv(state)
+      return renderCsv(state, scrollRevision)
     },
     renderFocus(): string {
       return state.focusSelector

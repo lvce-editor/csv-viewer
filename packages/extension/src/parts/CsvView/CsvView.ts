@@ -14,7 +14,13 @@ export const view: InstanceView<CsvViewInstance, CsvViewState> = {
     },
     {
       name: 'handleScroll',
-      params: ['handleScroll', 'event.target.scrollTop', 'event.target.clientHeight', 'event.target.scrollLeft'],
+      params: [
+        'handleScroll',
+        'event.target.scrollTop',
+        'event.target.clientHeight',
+        'event.target.scrollLeft',
+        'event.target.dataset.scrollRevision',
+      ],
     },
     {
       name: 'handleDoubleClick',

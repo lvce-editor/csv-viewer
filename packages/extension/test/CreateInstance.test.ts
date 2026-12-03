@@ -219,6 +219,22 @@ test('scrolls keyboard focus into view', async () => {
   expect(instance.renderScrollPosition()).toEqual([])
 })
 
+test('keeps the latest keyboard scroll when the browser reports an earlier request', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na\nb\nc')
+  instance.handleScroll(0, 40, 0)
+  instance.handleKeyDown('cell:0:1', 'ArrowDown')
+  expect(instance.renderScrollPosition()).toEqual(['.ScrollContainer', 20])
+  instance.handleKeyDown('cell:1:1', 'ArrowDown')
+  expect(instance.renderScrollPosition()).toEqual(['.ScrollContainer', 40])
+
+  expect(instance.render()).toContainEqual(expect.objectContaining({ className: 'ScrollContainer', 'data-scrollRevision': '2' }))
+  instance.handleScroll(20, 40, 0, '1')
+  expect(instance.getComponentState().scrollTop).toBe(40)
+  instance.handleScroll(40, 40, 0, '2')
+  instance.handleScroll(20, 40, 0, '2')
+  expect(instance.getComponentState().scrollTop).toBe(20)
+})
+
 test('renders a viewport-sized window and the final absolute row for a million rows', async () => {
   const instance = await createInstanceWithReadFile(createContext(), async () => '')
   instance.setComponentState({
