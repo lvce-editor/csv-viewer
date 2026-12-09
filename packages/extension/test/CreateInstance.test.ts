@@ -158,6 +158,133 @@ test('pads ragged rows to the widest existing row before extending columns', asy
   ])
 })
 
+const repeatCsv = 'name,quantity,note\nApple,10,red\nPear,20,green\nPlum,30,purple\n'
+
+const commitCellEdit = (instance: Awaited<ReturnType<typeof createInstanceWithReadFile>>, name: string, value: string): void => {
+  instance.handleDoubleClick(name)
+  instance.handleEvent?.({ name: 'cellEditor', type: 'input', value })
+  instance.handleEditorKeyDown('cellEditor', 'Enter')
+}
+
+test('undoes committed cell edits in reverse order and preserves the other cells', async () => {
+  const write = jest.fn(async () => {})
+  const instance = await createInstanceWithReadFile(createContext(), async () => repeatCsv, write)
+  commitCellEdit(instance, 'cell:0:1', 'Apricot')
+  commitCellEdit(instance, 'cell:0:2', '17')
+  expect(instance.getComponentState().cells).toEqual([
+    ['Apricot', '17', 'red'],
+    ['Pear', '20', 'green'],
+    ['Plum', '30', 'purple'],
+  ])
+
+  instance.handleKeyDown('cell:0:2', 'z', true, false, false)
+  expect(instance.getComponentState().cells).toEqual([
+    ['Apricot', '10', 'red'],
+    ['Pear', '20', 'green'],
+    ['Plum', '30', 'purple'],
+  ])
+  expect(instance.renderFocus()).toBe('[id="cell:0:2"]')
+
+  instance.handleKeyDown('cell:0:2', 'z', false, true, false)
+  expect(instance.getComponentState().cells).toEqual([
+    ['Apple', '10', 'red'],
+    ['Pear', '20', 'green'],
+    ['Plum', '30', 'purple'],
+  ])
+  expect(instance.getComponentState()).toMatchObject({ columnIndex: 1, rowIndex: 0, textArea: false })
+  expect(instance.renderFocus()).toBe('[id="cell:0:1"]')
+  expect(instance.isDirty()).toBe(false)
+  await instance.save()
+  expect(write).not.toHaveBeenCalled()
+
+  instance.handleKeyDown('cell:0:1', 'z', true, false, false)
+  expect(instance.getComponentState().cells[0]).toEqual(['Apple', '10', 'red'])
+})
+
+test('redoes undone cell edits and clears redo history after a new edit', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => repeatCsv)
+  commitCellEdit(instance, 'cell:0:1', 'Apricot')
+  commitCellEdit(instance, 'cell:0:2', '17')
+  instance.handleKeyDown('cell:0:2', 'z', true, false, false)
+  instance.handleKeyDown('cell:0:2', 'z', true, false, false)
+  expect(instance.getComponentState().cells[0]).toEqual(['Apple', '10', 'red'])
+
+  instance.handleKeyDown('cell:0:1', 'Z', true, false, true)
+  expect(instance.getComponentState().cells[0]).toEqual(['Apricot', '10', 'red'])
+  expect(instance.renderFocus()).toBe('[id="cell:0:1"]')
+  instance.handleKeyDown('cell:0:1', 'y', true, false, false)
+  expect(instance.getComponentState().cells[0]).toEqual(['Apricot', '17', 'red'])
+  expect(instance.isDirty()).toBe(true)
+
+  instance.handleKeyDown('cell:0:2', 'z', true, false, false)
+  commitCellEdit(instance, 'cell:1:1', 'Peach')
+  instance.handleKeyDown('cell:1:1', 'y', true, false, false)
+  expect(instance.getComponentState().cells).toEqual([
+    ['Apricot', '10', 'red'],
+    ['Peach', '20', 'green'],
+    ['Plum', '30', 'purple'],
+  ])
+})
+
+test('does not add undo history for canceled or unchanged edits', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => repeatCsv)
+  commitCellEdit(instance, 'cell:0:1', 'Apricot')
+  instance.handleDoubleClick('cell:1:1')
+  instance.handleEvent?.({ name: 'cellEditor', type: 'input', value: 'discarded' })
+  instance.handleEditorKeyDown('cellEditor', 'Escape')
+  expect(instance.getComponentState().cells[1]).toEqual(['Pear', '20', 'green'])
+  instance.handleDoubleClick('cell:2:1')
+  instance.handleEditorKeyDown('cellEditor', 'Enter')
+
+  instance.handleKeyDown('cell:2:1', 'z', true, false, false)
+  expect(instance.getComponentState().cells).toEqual([
+    ['Apple', '10', 'red'],
+    ['Pear', '20', 'green'],
+    ['Plum', '30', 'purple'],
+  ])
+  expect(instance.renderFocus()).toBe('[id="cell:0:1"]')
+})
+
+test('undoes cleared cells and inserted rows and columns', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => repeatCsv)
+  instance.handleKeyDown('cell:1:2', 'Delete')
+  instance.handleEvent?.({ name: 'addRow', type: 'click' })
+  instance.handleEvent?.({ name: 'addColumn', type: 'click' })
+  expect(instance.getComponentState().header).toEqual(['name', 'quantity', 'note', 'Column 4'])
+  expect(instance.getComponentState().cells).toHaveLength(4)
+
+  instance.handleKeyDown('cell:3:4', 'z', true, false, false)
+  expect(instance.getComponentState().header).toEqual(['name', 'quantity', 'note'])
+  expect(instance.getComponentState().cells).toHaveLength(4)
+  instance.handleKeyDown('cell:3:1', 'z', true, false, false)
+  expect(instance.getComponentState().cells).toHaveLength(3)
+  expect(instance.renderFocus()).toBe('[id="cell:2:1"]')
+  instance.handleKeyDown('cell:2:1', 'z', true, false, false)
+  expect(instance.getComponentState().cells[1]).toEqual(['Pear', '20', 'green'])
+  expect(instance.isDirty()).toBe(false)
+})
+
+test('ignores undo shortcuts without a modifier and while editing text', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => repeatCsv)
+  commitCellEdit(instance, 'cell:0:1', 'Apricot')
+  instance.handleKeyDown('cell:0:1', 'z', false, false, false)
+  instance.handleDoubleClick('cell:0:1')
+  instance.handleEditorKeyDown('cellEditor', 'z')
+  expect(instance.getComponentState()).toMatchObject({ textArea: true, value: 'Apricot' })
+  expect(instance.getComponentState().cells[0]).toEqual(['Apricot', '10', 'red'])
+})
+
+test('keeps undo history isolated between view instances', async () => {
+  const first = await createInstanceWithReadFile(createContext(), async () => repeatCsv)
+  const second = await createInstanceWithReadFile(createContext(), async () => repeatCsv)
+  commitCellEdit(first, 'cell:0:1', 'Apricot')
+  second.handleKeyDown('cell:0:1', 'z', true, false, false)
+  expect(second.getComponentState().cells[0]).toEqual(['Apple', '10', 'red'])
+  expect(first.getComponentState().cells[0]).toEqual(['Apricot', '10', 'red'])
+  first.handleKeyDown('cell:0:1', 'z', true, false, false)
+  expect(first.getComponentState().cells[0]).toEqual(['Apple', '10', 'red'])
+})
+
 test('cancels editing and preserves the old value', async () => {
   const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na')
   instance.handleDoubleClick('cell:0:1')

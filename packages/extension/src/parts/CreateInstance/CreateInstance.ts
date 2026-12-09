@@ -20,15 +20,24 @@ export interface CsvViewInstance extends VirtualDomViewInstance {
   readonly handleContextMenu: (event: Readonly<ViewEvent>) => Promise<void>
   readonly handleDoubleClick: (name: unknown) => void
   readonly handleEditorKeyDown: (name: unknown, key: unknown) => void
-  readonly handleKeyDown: (name: unknown, key: unknown) => void
+  readonly handleKeyDown: (name: unknown, key: unknown, ctrlKey?: unknown, metaKey?: unknown, shiftKey?: unknown) => void
   readonly handleScroll: (scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown, revision?: unknown) => void
   readonly handleWheel: (deltaY: unknown) => void
   readonly isDirty: () => boolean
+  readonly redo: () => void
   readonly renderFocus: () => string
   readonly renderScrollPosition: () => readonly [] | readonly [string, number]
   readonly save: () => Promise<void>
   readonly saveState: () => unknown
   readonly setComponentState: (state: CsvViewState) => void
+  readonly undo: () => void
+}
+
+interface HistoryEntry {
+  readonly cells: readonly (readonly string[])[]
+  readonly columnIndex: number
+  readonly header: readonly string[]
+  readonly rowIndex: number
 }
 
 interface SavedState {
@@ -103,6 +112,18 @@ const getGrid = (
   return { cells: normalizedCells, header: normalizedHeader }
 }
 
+const isUndoKey = (key: string, ctrlKey: unknown, metaKey: unknown, shiftKey: unknown): boolean => {
+  return (ctrlKey === true || metaKey === true) && shiftKey !== true && key.toLowerCase() === 'z'
+}
+
+const isRedoKey = (key: string, ctrlKey: unknown, metaKey: unknown, shiftKey: unknown): boolean => {
+  if (ctrlKey !== true && metaKey !== true) {
+    return false
+  }
+  const lowerCaseKey = key.toLowerCase()
+  return (shiftKey === true && lowerCaseKey === 'z') || (shiftKey !== true && lowerCaseKey === 'y')
+}
+
 const getScrollTopForRow = (rowIndex: number, scrollTop: number, viewportHeight: number): number => {
   const rowTop = (rowIndex + 1) * 20
   if (rowTop < scrollTop + 20) {
@@ -145,6 +166,8 @@ export const createInstanceWithReadFile = async (
   let scrollRevision = 0
   let requestedScrollTop: number | undefined
   let contextMenuTarget: { readonly columnIndex: number; readonly rowIndex: number } | undefined
+  const undoStack: HistoryEntry[] = []
+  const redoStack: HistoryEntry[] = []
 
   const getContent = (): string => {
     if (serializedCells !== state.cells || serializedHeader !== state.header) {
@@ -183,6 +206,53 @@ export const createInstanceWithReadFile = async (
     requestFocus(`[id="${getCellName(rowIndex, columnIndex)}"]`)
   }
 
+  const createHistoryEntry = (rowIndex: number, columnIndex: number): HistoryEntry => {
+    return {
+      cells: state.cells,
+      columnIndex,
+      header: state.header,
+      rowIndex,
+    }
+  }
+
+  // Applies a document change and records the previous grid so it can be undone.
+  // The cell position identifies the cell that should be focused after undo or redo.
+  const commitChange = (
+    change: Partial<Pick<CsvViewState, 'cells' | 'header' | 'textArea'>>,
+    rowIndex: number,
+    columnIndex: number,
+  ): void => {
+    undoStack.push(createHistoryEntry(rowIndex, columnIndex))
+    redoStack.length = 0
+    updateState(change)
+  }
+
+  const restoreHistoryEntry = (entry: HistoryEntry): void => {
+    const rowIndex = Math.min(entry.rowIndex, Math.max(0, entry.cells.length - 1))
+    const columnIndex = Math.min(Math.max(1, entry.columnIndex), entry.header.length)
+    updateState({ cells: entry.cells, header: entry.header, textArea: false })
+    requestScroll(getScrollTopForRow(rowIndex, state.scrollTop, state.viewportHeight))
+    focusCell(rowIndex, columnIndex)
+  }
+
+  const undo = (): void => {
+    const entry = undoStack.pop()
+    if (!entry) {
+      return
+    }
+    redoStack.push(createHistoryEntry(entry.rowIndex, entry.columnIndex))
+    restoreHistoryEntry(entry)
+  }
+
+  const redo = (): void => {
+    const entry = redoStack.pop()
+    if (!entry) {
+      return
+    }
+    undoStack.push(createHistoryEntry(entry.rowIndex, entry.columnIndex))
+    restoreHistoryEntry(entry)
+  }
+
   const handleCellClick = (name: unknown): void => {
     const position = parseCellName(name)
     if (position) {
@@ -206,7 +276,7 @@ export const createInstanceWithReadFile = async (
 
   const addRow = (): void => {
     const rowIndex = state.cells.length
-    updateState({ cells: [...state.cells, createEmptyRow(state.header.length)] })
+    commitChange({ cells: [...state.cells, createEmptyRow(state.header.length)] }, rowIndex, 1)
     focusCell(rowIndex, 1)
   }
 
@@ -214,7 +284,7 @@ export const createInstanceWithReadFile = async (
     const columnIndex = state.header.length
     const header = [...state.header, `Column ${columnIndex + 1}`]
     const cells = state.cells.map((row) => [...row, ''])
-    updateState({ cells, header })
+    commitChange({ cells, header }, state.rowIndex, columnIndex + 1)
     focusCell(state.rowIndex, columnIndex + 1)
   }
 
@@ -230,8 +300,9 @@ export const createInstanceWithReadFile = async (
     }
     cells.splice(insertIndex, 0, createEmptyRow(state.header.length))
     contextMenuTarget = undefined
-    updateState({ cells })
-    focusCell(insertIndex, Math.min(target.columnIndex, state.header.length))
+    const columnIndex = Math.min(target.columnIndex, state.header.length)
+    commitChange({ cells }, insertIndex, columnIndex)
+    focusCell(insertIndex, columnIndex)
   }
 
   const addColumnRightOfContextMenuTarget = (): void => {
@@ -248,7 +319,7 @@ export const createInstanceWithReadFile = async (
       return newRow
     })
     contextMenuTarget = undefined
-    updateState({ cells, header })
+    commitChange({ cells, header }, target.rowIndex, insertIndex + 1)
     focusCell(target.rowIndex, insertIndex + 1)
   }
 
@@ -288,11 +359,15 @@ export const createInstanceWithReadFile = async (
       cancelEdit()
       return
     }
+    if ((oldRow[columnIndex - 1] || '') === value) {
+      cancelEdit()
+      return
+    }
     const newRow = [...oldRow]
     newRow[columnIndex - 1] = value
     const newCells = [...cells]
     newCells[rowIndex] = newRow
-    updateState({ cells: newCells, textArea: false })
+    commitChange({ cells: newCells, textArea: false }, rowIndex, columnIndex)
     requestFocus(`[id="${getCellName(rowIndex, columnIndex)}"]`)
   }
 
@@ -309,7 +384,7 @@ export const createInstanceWithReadFile = async (
     newRow[columnIndex - 1] = ''
     const newCells = [...cells]
     newCells[rowIndex] = newRow
-    updateState({ cells: newCells, textArea: false })
+    commitChange({ cells: newCells, textArea: false }, rowIndex, columnIndex)
     focusCell(rowIndex, columnIndex)
   }
 
@@ -384,7 +459,7 @@ export const createInstanceWithReadFile = async (
           break
       }
     },
-    handleKeyDown(name: unknown, key: unknown): void {
+    handleKeyDown(name: unknown, key: unknown, ctrlKey?: unknown, metaKey?: unknown, shiftKey?: unknown): void {
       if (typeof key !== 'string') {
         return
       }
@@ -398,6 +473,14 @@ export const createInstanceWithReadFile = async (
       }
       const position = parseCellName(name)
       if (!position) {
+        return
+      }
+      if (isUndoKey(key, ctrlKey, metaKey, shiftKey)) {
+        undo()
+        return
+      }
+      if (isRedoKey(key, ctrlKey, metaKey, shiftKey)) {
+        redo()
         return
       }
       const { cells, header } = state
@@ -457,6 +540,7 @@ export const createInstanceWithReadFile = async (
     isDirty(): boolean {
       return getContent() !== savedContent
     },
+    redo,
     render(): readonly VirtualDomNode[] {
       return renderCsv(state, scrollRevision)
     },
@@ -490,6 +574,7 @@ export const createInstanceWithReadFile = async (
     setComponentState(newState: CsvViewState): void {
       state = newState
     },
+    undo,
   }
 }
 
