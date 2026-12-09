@@ -29,7 +29,7 @@ export const view: InstanceView<CsvViewInstance, CsvViewState> = {
     },
     {
       name: 'handleKeyDown',
-      params: ['handleKeyDown', 'event.target.name', 'event.key'],
+      params: ['handleKeyDown', 'event.target.name', 'event.key', 'event.ctrlKey', 'event.metaKey', 'event.shiftKey'],
       preventDefault: true,
     },
     {
