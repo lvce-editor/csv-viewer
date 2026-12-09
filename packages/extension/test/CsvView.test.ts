@@ -12,7 +12,13 @@ test('registers the CSV virtual DOM view', () => {
     },
     {
       name: 'handleScroll',
-      params: ['handleScroll', 'event.target.scrollTop', 'event.target.clientHeight', 'event.target.scrollLeft'],
+      params: [
+        'handleScroll',
+        'event.target.scrollTop',
+        'event.target.clientHeight',
+        'event.target.scrollLeft',
+        'event.target.dataset.scrollRevision',
+      ],
     },
     {
       name: 'handleDoubleClick',
@@ -21,7 +27,12 @@ test('registers the CSV virtual DOM view', () => {
     },
     {
       name: 'handleKeyDown',
-      params: ['handleKeyDown', 'event.target.name', 'event.key', 'event.ctrlKey', 'event.metaKey'],
+      params: ['handleKeyDown', 'event.target.name', 'event.key'],
+      preventDefault: true,
+    },
+    {
+      name: 'handleEditorKeyDown',
+      params: ['handleEditorKeyDown', 'event.target.name', 'event.key'],
     },
   ])
 })

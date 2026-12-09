@@ -1,19 +1,32 @@
 import type { VirtualDomNode } from '@lvce-editor/virtual-dom-worker'
-import { readFile, type ViewContext, type ViewEvent, type VirtualDomViewInstance } from '@lvce-editor/api'
+import {
+  readFile,
+  writeFile,
+  type MenuEntry,
+  type ViewContext,
+  type ViewEvent,
+  type VirtualDomViewInstance,
+} from '@lvce-editor/api'
 import type { CsvViewState } from '../CsvViewState/CsvViewState.ts'
-import { parseCsv } from '../ParseCsv/ParseCsv.ts'
+import { parseCsv, serializeCsvEdits } from '../ParseCsv/ParseCsv.ts'
 import { getCellName, renderCsv } from '../RenderCsv/RenderCsv.ts'
 import { toFileUri } from '../ToFileUri/ToFileUri.ts'
 
 export interface CsvViewInstance extends VirtualDomViewInstance {
   readonly getComponentState: () => CsvViewState
   readonly getContext: () => Readonly<Record<string, boolean>>
+  readonly handleAddColumnRight: () => void
+  readonly handleAddRowBelow: () => void
+  readonly handleContextMenu: (event: Readonly<ViewEvent>) => Promise<void>
   readonly handleDoubleClick: (name: unknown) => void
-  readonly handleKeyDown: (name: unknown, key: unknown, ctrlKey?: unknown, metaKey?: unknown) => void
-  readonly handleScroll: (scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown) => void
+  readonly handleEditorKeyDown: (name: unknown, key: unknown) => void
+  readonly handleKeyDown: (name: unknown, key: unknown) => void
+  readonly handleScroll: (scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown, revision?: unknown) => void
   readonly handleWheel: (deltaY: unknown) => void
+  readonly isDirty: () => boolean
   readonly renderFocus: () => string
-  readonly renderScrollPosition: () => readonly [string, number]
+  readonly renderScrollPosition: () => readonly [] | readonly [string, number]
+  readonly save: () => Promise<void>
   readonly saveState: () => unknown
   readonly setComponentState: (state: CsvViewState) => void
 }
@@ -26,6 +39,16 @@ interface SavedState {
 }
 
 type ReadFile = (uri: string) => Promise<string>
+
+const cellContextMenuId = 'csvViewer.cellContextMenu'
+
+const createEmptyRow = (columnCount: number): string[] => {
+  const row: string[] = []
+  for (let columnIndex = 0; columnIndex < columnCount; columnIndex++) {
+    row.push('')
+  }
+  return row
+}
 
 const parseCellName = (name: unknown): { readonly columnIndex: number; readonly rowIndex: number } | undefined => {
   if (typeof name !== 'string') {
@@ -60,6 +83,26 @@ const getCellValue = (state: Readonly<CsvViewState>, rowIndex: number, columnInd
   return state.cells[rowIndex]?.[columnIndex - 1] || ''
 }
 
+const getGrid = (
+  header: readonly string[],
+  cells: readonly (readonly string[])[],
+): { readonly cells: readonly (readonly string[])[]; readonly header: readonly string[] } => {
+  let columnCount = Math.max(1, header.length)
+  for (const row of cells) {
+    columnCount = Math.max(columnCount, row.length)
+  }
+  const normalizedHeader = Array.from({ length: columnCount }, (_, index) => {
+    if (header.length > 0) {
+      return header[index] || ''
+    }
+    return index === 0 ? 'Column 1' : ''
+  })
+  const normalizedCells = cells.map((row) => {
+    return row.length === columnCount ? row : Array.from({ length: columnCount }, (_, index) => row[index] || '')
+  })
+  return { cells: normalizedCells, header: normalizedHeader }
+}
+
 const getScrollTopForRow = (rowIndex: number, scrollTop: number, viewportHeight: number): number => {
   const rowTop = (rowIndex + 1) * 20
   if (rowTop < scrollTop + 20) {
@@ -72,17 +115,26 @@ const getScrollTopForRow = (rowIndex: number, scrollTop: number, viewportHeight:
   return scrollTop
 }
 
-export const createInstanceWithReadFile = async (context: ViewContext | undefined, read: ReadFile): Promise<CsvViewInstance> => {
+export const createInstanceWithReadFile = async (
+  context: ViewContext | undefined,
+  read: ReadFile,
+  write: (uri: string, content: string) => Promise<void> = writeFile,
+): Promise<CsvViewInstance> => {
   const uri = getUri(context)
-  const parsed = parseCsv(uri ? await read(toFileUri(uri)) : '')
-  const editHistory: { readonly columnIndex: number; readonly rowIndex: number; readonly value: string }[] = []
+  const original = uri ? await read(toFileUri(uri)) : ''
+  const parsed = parseCsv(original)
+  const grid = getGrid(parsed.header, parsed.content)
+  let savedContent = original
+  let serializedCells = grid.cells
+  let serializedHeader = grid.header
+  let serializedContent = original
   const savedState = context?.state as SavedState | undefined
   let state: CsvViewState = {
-    cells: parsed.content,
+    cells: grid.cells,
     columnIndex: getSavedNumber(savedState?.columnIndex),
     focusRequest: false,
     focusSelector: '',
-    header: parsed.header,
+    header: grid.header,
     rowIndex: getSavedNumber(savedState?.rowIndex),
     scrollLeft: 0,
     scrollTop: 0,
@@ -90,12 +142,33 @@ export const createInstanceWithReadFile = async (context: ViewContext | undefine
     value: typeof savedState?.value === 'string' ? savedState.value : '',
     viewportHeight: 600,
   }
+  let scrollRevision = 0
+  let requestedScrollTop: number | undefined
+  let contextMenuTarget: { readonly columnIndex: number; readonly rowIndex: number } | undefined
+
+  const getContent = (): string => {
+    if (serializedCells !== state.cells || serializedHeader !== state.header) {
+      serializedContent = serializeCsvEdits(original, state.header, state.cells)
+      serializedCells = state.cells
+      serializedHeader = state.header
+    }
+    return serializedContent
+  }
 
   const updateState = (newState: Partial<CsvViewState>): void => {
     state = {
       ...state,
       ...newState,
     }
+  }
+
+  const requestScroll = (scrollTop: number): void => {
+    if (scrollTop === state.scrollTop) {
+      return
+    }
+    scrollRevision++
+    requestedScrollTop = scrollTop
+    updateState({ scrollTop })
   }
 
   const requestFocus = (selector: string): void => {
@@ -117,6 +190,86 @@ export const createInstanceWithReadFile = async (context: ViewContext | undefine
     }
   }
 
+  const startEditing = (rowIndex: number, columnIndex: number): void => {
+    const maxRowIndex = Math.max(0, state.cells.length - 1)
+    if (rowIndex < 0 || rowIndex > maxRowIndex || columnIndex <= 0 || columnIndex > state.header.length) {
+      return
+    }
+    updateState({
+      columnIndex,
+      rowIndex,
+      textArea: true,
+      value: getCellValue(state, rowIndex, columnIndex),
+    })
+    requestFocus('[name="cellEditor"]')
+  }
+
+  const addRow = (): void => {
+    const rowIndex = state.cells.length
+    updateState({ cells: [...state.cells, createEmptyRow(state.header.length)] })
+    focusCell(rowIndex, 1)
+  }
+
+  const addColumn = (): void => {
+    const columnIndex = state.header.length
+    const header = [...state.header, `Column ${columnIndex + 1}`]
+    const cells = state.cells.map((row) => [...row, ''])
+    updateState({ cells, header })
+    focusCell(state.rowIndex, columnIndex + 1)
+  }
+
+  const addRowBelowContextMenuTarget = (): void => {
+    const target = contextMenuTarget
+    if (!target) {
+      return
+    }
+    const insertIndex = target.rowIndex + 1
+    const cells = [...state.cells]
+    while (cells.length < insertIndex) {
+      cells.push(createEmptyRow(state.header.length))
+    }
+    cells.splice(insertIndex, 0, createEmptyRow(state.header.length))
+    contextMenuTarget = undefined
+    updateState({ cells })
+    focusCell(insertIndex, Math.min(target.columnIndex, state.header.length))
+  }
+
+  const addColumnRightOfContextMenuTarget = (): void => {
+    const target = contextMenuTarget
+    if (!target) {
+      return
+    }
+    const insertIndex = target.columnIndex
+    const header = [...state.header]
+    header.splice(insertIndex, 0, `Column ${header.length + 1}`)
+    const cells = state.cells.map((row) => {
+      const newRow = [...row]
+      newRow.splice(insertIndex, 0, '')
+      return newRow
+    })
+    contextMenuTarget = undefined
+    updateState({ cells, header })
+    focusCell(target.rowIndex, insertIndex + 1)
+  }
+
+  const handleContextMenu = async (event: Readonly<ViewEvent>): Promise<void> => {
+    const position = parseCellName(event.name)
+    if (
+      !position ||
+      position.columnIndex <= 0 ||
+      position.columnIndex > state.header.length ||
+      position.rowIndex > Math.max(0, state.cells.length - 1) ||
+      typeof event.x !== 'number' ||
+      !Number.isFinite(event.x) ||
+      typeof event.y !== 'number' ||
+      !Number.isFinite(event.y)
+    ) {
+      return
+    }
+    contextMenuTarget = position
+    await context?.showContextMenu(cellContextMenuId, event.x, event.y)
+  }
+
   const handleInput = (value: unknown): void => {
     if (state.textArea && typeof value === 'string') {
       updateState({ value })
@@ -130,17 +283,11 @@ export const createInstanceWithReadFile = async (context: ViewContext | undefine
 
   const submitEdit = (): void => {
     const { cells, columnIndex, rowIndex, value } = state
-    const oldRow = cells[rowIndex]
-    if (!oldRow || columnIndex <= 0 || columnIndex > oldRow.length) {
+    const oldRow = cells[rowIndex] || (rowIndex === 0 ? createEmptyRow(state.header.length) : undefined)
+    if (!oldRow || columnIndex <= 0 || columnIndex > state.header.length) {
       cancelEdit()
       return
     }
-    const oldValue = oldRow[columnIndex - 1]
-    if (oldValue === value) {
-      cancelEdit()
-      return
-    }
-    editHistory.push({ columnIndex, rowIndex, value: oldValue })
     const newRow = [...oldRow]
     newRow[columnIndex - 1] = value
     const newCells = [...cells]
@@ -149,22 +296,21 @@ export const createInstanceWithReadFile = async (context: ViewContext | undefine
     requestFocus(`[id="${getCellName(rowIndex, columnIndex)}"]`)
   }
 
-  const undoEdit = (): void => {
-    const edit = editHistory.at(-1)
-    if (!edit) {
+  const clearCell = (rowIndex: number, columnIndex: number): void => {
+    const { cells } = state
+    const oldRow = cells[rowIndex]
+    if (!oldRow || columnIndex <= 0 || columnIndex > oldRow.length) {
       return
     }
-    const oldRow = state.cells[edit.rowIndex]
-    if (!oldRow) {
+    if (oldRow[columnIndex - 1] === '') {
       return
     }
     const newRow = [...oldRow]
-    newRow[edit.columnIndex - 1] = edit.value
-    const newCells = [...state.cells]
-    newCells[edit.rowIndex] = newRow
-    editHistory.pop()
-    updateState({ cells: newCells })
-    focusCell(edit.rowIndex, edit.columnIndex)
+    newRow[columnIndex - 1] = ''
+    const newCells = [...cells]
+    newCells[rowIndex] = newRow
+    updateState({ cells: newCells, textArea: false })
+    focusCell(rowIndex, columnIndex)
   }
 
   return {
@@ -174,27 +320,71 @@ export const createInstanceWithReadFile = async (context: ViewContext | undefine
     getContext(): Readonly<Record<string, boolean>> {
       return { csvViewerFocusRequest: state.focusRequest }
     },
+    getMenuEntries(menuId: string): readonly MenuEntry[] {
+      if (menuId !== cellContextMenuId || !contextMenuTarget) {
+        return []
+      }
+      return [
+        {
+          args: [context?.uid, 'handleViewCommand', 'handleAddRowBelow'],
+          command: 'Viewlet.executeViewletCommand',
+          flags: 6,
+          id: 'addRowBelow',
+          label: 'Add row below',
+        },
+        {
+          args: [context?.uid, 'handleViewCommand', 'handleAddColumnRight'],
+          command: 'Viewlet.executeViewletCommand',
+          flags: 6,
+          id: 'addColumnRight',
+          label: 'Add column right',
+        },
+      ]
+    },
+    handleAddColumnRight(): void {
+      addColumnRightOfContextMenuTarget()
+    },
+    handleAddRowBelow(): void {
+      addRowBelowContextMenuTarget()
+    },
+    handleContextMenu,
     handleDoubleClick(name: unknown): void {
       const position = parseCellName(name)
-      if (!position || position.columnIndex <= 0) {
+      if (!position) {
         return
       }
-      updateState({
-        columnIndex: position.columnIndex,
-        rowIndex: position.rowIndex,
-        textArea: true,
-        value: getCellValue(state, position.rowIndex, position.columnIndex),
-      })
-      requestFocus('[name="cellEditor"]')
+      startEditing(position.rowIndex, position.columnIndex)
     },
-    handleEvent(event: Readonly<ViewEvent>): void {
-      if (event.type === 'click') {
-        handleCellClick(event.name)
-      } else if (event.type === 'input') {
-        handleInput(event.value)
+    handleEditorKeyDown(name: unknown, key: unknown): void {
+      if (name !== 'cellEditor' || typeof key !== 'string') {
+        return
+      }
+      if (key === 'Enter') {
+        submitEdit()
+      } else if (key === 'Escape') {
+        cancelEdit()
       }
     },
-    handleKeyDown(name: unknown, key: unknown, ctrlKey?: unknown, metaKey?: unknown): void {
+    async handleEvent(event: Readonly<ViewEvent>): Promise<void> {
+      switch (event.type) {
+        case 'click':
+          if (event.name === 'addRow') {
+            addRow()
+          } else if (event.name === 'addColumn') {
+            addColumn()
+          } else {
+            handleCellClick(event.name)
+          }
+          break
+        case 'contextmenu':
+          await handleContextMenu(event)
+          break
+        case 'input':
+          handleInput(event.value)
+          break
+      }
+    },
+    handleKeyDown(name: unknown, key: unknown): void {
       if (typeof key !== 'string') {
         return
       }
@@ -206,17 +396,17 @@ export const createInstanceWithReadFile = async (context: ViewContext | undefine
         }
         return
       }
-      if ((ctrlKey === true || metaKey === true) && key.toLowerCase() === 'z') {
-        undoEdit()
-        return
-      }
       const position = parseCellName(name)
       if (!position) {
         return
       }
       const { cells, header } = state
-      const maxRowIndex = Math.max(0, cells.length - 1)
+      const maxRowIndex = cells.length - 1
       let { columnIndex, rowIndex } = position
+      if (key === ' ') {
+        startEditing(rowIndex, columnIndex)
+        return
+      }
       switch (key) {
         case 'ArrowDown':
           rowIndex = Math.min(maxRowIndex, rowIndex + 1)
@@ -225,22 +415,33 @@ export const createInstanceWithReadFile = async (context: ViewContext | undefine
           columnIndex = Math.max(0, columnIndex - 1)
           break
         case 'ArrowRight':
-          columnIndex++
+          columnIndex = Math.min(header.length, columnIndex + 1)
           break
         case 'ArrowUp':
           rowIndex = Math.max(0, rowIndex - 1)
           break
+        case 'Backspace':
+        case 'Delete':
+          clearCell(rowIndex, columnIndex)
+          return
+        case 'Enter':
+        case 'Space':
+          startEditing(rowIndex, columnIndex)
+          return
         default:
           return
       }
-      const maxColumnIndex = Math.max(0, cells[rowIndex]?.length || header.length)
-      columnIndex = Math.min(maxColumnIndex, columnIndex)
+      columnIndex = Math.min(header.length, Math.max(1, columnIndex))
       const nextScrollTop = getScrollTopForRow(rowIndex, state.scrollTop, state.viewportHeight)
-      updateState({ scrollTop: nextScrollTop })
+      requestScroll(nextScrollTop)
       focusCell(rowIndex, columnIndex)
     },
-    handleScroll(scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown): void {
+    handleScroll(scrollTop: unknown, viewportHeight: unknown, scrollLeft: unknown, revision?: unknown): void {
       if (typeof scrollTop !== 'number' || typeof viewportHeight !== 'number' || typeof scrollLeft !== 'number') {
+        return
+      }
+      // A newer keyboard scroll may already have advanced the virtual rows.
+      if (revision !== undefined && revision !== String(scrollRevision)) {
         return
       }
       updateState({ scrollLeft, scrollTop, viewportHeight })
@@ -249,18 +450,34 @@ export const createInstanceWithReadFile = async (context: ViewContext | undefine
       if (typeof deltaY !== 'number' || !Number.isFinite(deltaY)) {
         return
       }
-      const maxScrollTop = Math.max(0, state.cells.length * 20 - state.viewportHeight)
+      const maxScrollTop = Math.max(0, Math.max(1, state.cells.length) * 20 - state.viewportHeight)
       const scrollTop = Math.min(Math.max(state.scrollTop + deltaY, 0), maxScrollTop)
-      updateState({ scrollTop })
+      requestScroll(scrollTop)
+    },
+    isDirty(): boolean {
+      return getContent() !== savedContent
     },
     render(): readonly VirtualDomNode[] {
-      return renderCsv(state)
+      return renderCsv(state, scrollRevision)
     },
     renderFocus(): string {
       return state.focusSelector
     },
-    renderScrollPosition(): readonly [string, number] {
-      return ['.ScrollContainer', state.scrollTop]
+    renderScrollPosition(): readonly [] | readonly [string, number] {
+      const scrollTop = requestedScrollTop
+      requestedScrollTop = undefined
+      return scrollTop === undefined ? [] : ['.ScrollContainer', scrollTop]
+    },
+    async save(): Promise<void> {
+      const content = getContent()
+      if (content === savedContent) {
+        return
+      }
+      if (!uri) {
+        throw new Error('Cannot save a CSV document without a URI')
+      }
+      await write(toFileUri(uri), content)
+      savedContent = content
     },
     saveState(): unknown {
       return {

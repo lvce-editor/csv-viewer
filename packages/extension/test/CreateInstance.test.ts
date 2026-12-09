@@ -40,45 +40,122 @@ test('edits a cell directly in the isolated view instance', async () => {
   expect(instance.renderFocus()).toBe('[id="cell:0:1"]')
 })
 
-test('undo restores committed cell edits in reverse order without changing neighboring cells', async () => {
-  const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity,note\nApple,10,red')
+test('starts editing the focused cell with Enter', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity\nApple,10')
+  instance.handleKeyDown('cell:0:2', 'Enter')
+  expect(instance.getComponentState().textArea).toBe(true)
+  expect(instance.getComponentState().value).toBe('10')
+  expect(instance.render()).toContainEqual(expect.objectContaining({ name: 'cellEditor', value: '10' }))
+  expect(instance.renderFocus()).toBe('[name="cellEditor"]')
+})
+
+test('starts editing the focused cell with Space', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity\nApple,10')
+  instance.handleKeyDown('cell:0:2', ' ')
+  expect(instance.getComponentState()).toMatchObject({
+    columnIndex: 2,
+    rowIndex: 0,
+    textArea: true,
+    value: '10',
+  })
+  expect(instance.render()).toContainEqual(expect.objectContaining({ name: 'cellEditor', value: '10' }))
+  expect(instance.renderFocus()).toBe('[name="cellEditor"]')
+})
+
+test.each(['cell:0:0', 'cell:0:3', 'cell:4:1'])('does not edit non-data cell %s with Enter', async (name) => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity\nApple,10')
+  instance.handleKeyDown(name, 'Enter')
+  expect(instance.getComponentState().textArea).toBe(false)
+  expect(instance.render()).not.toContainEqual(expect.objectContaining({ name: 'cellEditor' }))
+})
+
+test('renders a complete editable row for a header-only CSV and preserves neighboring fields', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity,note\n')
+  expect(instance.getComponentState().cells).toEqual([])
+  for (const name of ['cell:0:1', 'cell:0:2', 'cell:0:3']) {
+    expect(instance.render()).toContainEqual(expect.objectContaining({ name }))
+  }
+
   instance.handleDoubleClick('cell:0:1')
-  instance.handleEvent?.({ name: 'cellEditor', type: 'input', value: 'Apricot' })
+  instance.handleEvent?.({ name: 'cellEditor', type: 'input', value: 'Apple' })
   instance.handleKeyDown('cellEditor', 'Enter')
   instance.handleDoubleClick('cell:0:2')
-  instance.handleEvent?.({ name: 'cellEditor', type: 'input', value: '17' })
+  instance.handleEvent?.({ name: 'cellEditor', type: 'input', value: '4' })
   instance.handleKeyDown('cellEditor', 'Enter')
-
-  instance.handleKeyDown('cell:0:2', 'z', true)
-  expect(instance.getComponentState().cells).toEqual([['Apricot', '10', 'red']])
-  instance.handleKeyDown('cell:0:1', 'z', true)
-  expect(instance.getComponentState().cells).toEqual([['Apple', '10', 'red']])
-  instance.handleKeyDown('cell:0:1', 'z', true)
-  expect(instance.getComponentState().cells).toEqual([['Apple', '10', 'red']])
+  expect(instance.getComponentState().cells).toEqual([['Apple', '4', '']])
 })
 
-test('does not add undo history for canceled or unchanged edits', async () => {
-  const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na')
-  instance.handleDoubleClick('cell:0:1')
-  instance.handleEvent?.({ name: 'cellEditor', type: 'input', value: 'canceled' })
-  instance.handleKeyDown('cellEditor', 'Escape')
-  instance.handleDoubleClick('cell:0:1')
-  instance.handleKeyDown('cellEditor', 'Enter')
-  instance.handleKeyDown('cell:0:1', 'z', true)
-  expect(instance.getComponentState().cells).toEqual([['a']])
+test('supports empty CSVs and repeated row and column insertion', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => '')
+  expect(instance.render()).toContainEqual(expect.objectContaining({ name: 'cell:0:1' }))
+  instance.handleEvent?.({ name: 'addColumn', type: 'click' })
+  expect(instance.getComponentState().header).toEqual(['Column 1', 'Column 2'])
+  expect(instance.getComponentState().cells).toEqual([])
+  instance.handleEvent?.({ name: 'addRow', type: 'click' })
+  instance.handleEvent?.({ name: 'addRow', type: 'click' })
+  expect(instance.getComponentState().cells).toEqual([
+    ['', ''],
+    ['', ''],
+  ])
+  expect(instance.render()).toContainEqual(expect.objectContaining({ name: 'cell:1:2' }))
 })
 
-test('keeps undo history isolated between view instances', async () => {
-  const first = await createInstanceWithReadFile(createContext(), async () => 'key\na')
-  const second = await createInstanceWithReadFile(createContext(), async () => 'key\na')
-  first.handleDoubleClick('cell:0:1')
-  first.handleEvent?.({ name: 'cellEditor', type: 'input', value: 'b' })
-  first.handleKeyDown('cellEditor', 'Enter')
+test('opens a cell context menu at the pointer and captures the clicked cell', async () => {
+  const context = createContext()
+  const instance = await createInstanceWithReadFile(context, async () => 'name,quantity\nApple,10\nPear,20')
+  instance.handleEvent?.({ name: 'cell:1:2', type: 'click' })
 
-  second.handleKeyDown('cell:0:1', 'z', true)
-  expect(second.getComponentState().cells).toEqual([['a']])
-  first.handleKeyDown('cell:0:1', 'z', true)
-  expect(first.getComponentState().cells).toEqual([['a']])
+  await instance.handleEvent?.({ name: 'cell:0:1', type: 'contextmenu', x: 40, y: 60 })
+
+  expect(context.showContextMenu).toHaveBeenCalledWith('csvViewer.cellContextMenu', 40, 60)
+  expect(instance.getMenuEntries?.('csvViewer.cellContextMenu')).toEqual([
+    expect.objectContaining({ id: 'addRowBelow', label: 'Add row below' }),
+    expect.objectContaining({ id: 'addColumnRight', label: 'Add column right' }),
+  ])
+  instance.handleAddRowBelow()
+  expect(instance.getComponentState().cells).toEqual([
+    ['Apple', '10'],
+    ['', ''],
+    ['Pear', '20'],
+  ])
+  expect(instance.renderFocus()).toBe('[id="cell:1:1"]')
+})
+
+test('inserts context menu columns after the target, including at the last column', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity\nApple,10\nPear,20')
+  await instance.handleContextMenu({ name: 'cell:0:1', type: 'contextmenu', x: 40, y: 60 })
+  instance.handleAddColumnRight()
+  expect(instance.getComponentState().header).toEqual(['name', 'Column 3', 'quantity'])
+  expect(instance.getComponentState().cells).toEqual([
+    ['Apple', '', '10'],
+    ['Pear', '', '20'],
+  ])
+
+  await instance.handleContextMenu({ name: 'cell:1:3', type: 'contextmenu', x: 280, y: 80 })
+  instance.handleAddColumnRight()
+  expect(instance.getComponentState().header).toEqual(['name', 'Column 3', 'quantity', 'Column 4'])
+  expect(instance.getComponentState().cells[1]).toEqual(['Pear', '', '20', ''])
+})
+
+test('dismissing a cell context menu leaves the CSV unchanged', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'name\nApple')
+  await instance.handleContextMenu({ name: 'cell:0:1', type: 'contextmenu', x: 40, y: 60 })
+  expect(instance.getComponentState().cells).toEqual([['Apple']])
+  expect(instance.isDirty()).toBe(false)
+})
+
+test('pads ragged rows to the widest existing row before extending columns', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity,note\nApple,4\nPear,2,ripe,extra')
+  expect(instance.getComponentState().header).toEqual(['name', 'quantity', 'note', ''])
+  expect(instance.getComponentState().cells).toEqual([
+    ['Apple', '4', '', ''],
+    ['Pear', '2', 'ripe', 'extra'],
+  ])
+  instance.handleEvent?.({ name: 'addColumn', type: 'click' })
+  expect(instance.getComponentState().cells).toEqual([
+    ['Apple', '4', '', '', ''],
+    ['Pear', '2', 'ripe', 'extra', ''],
+  ])
 })
 
 test('cancels editing and preserves the old value', async () => {
@@ -98,6 +175,36 @@ test('moves focus with arrow keys', async () => {
   expect(instance.renderFocus()).toBe('[id="cell:1:2"]')
 })
 
+test.each(['Backspace', 'Delete'])('clears only the selected data cell with %s', async (key) => {
+  const instance = await createInstanceWithReadFile(
+    createContext(),
+    async () => 'name,quantity,note\nApple,10,red\nPear,20,green',
+  )
+  instance.handleEvent?.({ name: 'cell:0:2', type: 'click' })
+  instance.handleKeyDown('cell:0:2', key)
+  expect(instance.getComponentState().cells).toEqual([
+    ['Apple', '', 'red'],
+    ['Pear', '20', 'green'],
+  ])
+  expect(instance.renderFocus()).toBe('[id="cell:0:2"]')
+  instance.handleKeyDown('cell:0:2', key)
+  expect(instance.getComponentState().cells).toEqual([
+    ['Apple', '', 'red'],
+    ['Pear', '20', 'green'],
+  ])
+})
+
+test('does not clear row headings, headers, invalid cells, or text while editing', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity\nApple,10')
+  instance.handleKeyDown('cell:0:0', 'Delete')
+  instance.handleKeyDown('cell:4:1', 'Delete')
+  expect(instance.getComponentState().cells).toEqual([['Apple', '10']])
+  instance.handleDoubleClick('cell:0:2')
+  instance.handleKeyDown('cellEditor', 'Backspace')
+  expect(instance.getComponentState().value).toBe('10')
+  expect(instance.getComponentState().cells).toEqual([['Apple', '10']])
+})
+
 test('scrolls keyboard focus into view', async () => {
   const lines = ['key', ...Array.from({ length: 100 }, (_, index) => 'row ' + index)]
   const instance = await createInstanceWithReadFile(createContext(), async () => lines.join('\n'))
@@ -109,6 +216,23 @@ test('scrolls keyboard focus into view', async () => {
   expect(instance.getComponentState().rowIndex).toBe(10)
   expect(instance.getComponentState().scrollTop).toBeGreaterThan(0)
   expect(instance.renderScrollPosition()).toEqual(['.ScrollContainer', instance.getComponentState().scrollTop])
+  expect(instance.renderScrollPosition()).toEqual([])
+})
+
+test('keeps the latest keyboard scroll when the browser reports an earlier request', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na\nb\nc')
+  instance.handleScroll(0, 40, 0)
+  instance.handleKeyDown('cell:0:1', 'ArrowDown')
+  expect(instance.renderScrollPosition()).toEqual(['.ScrollContainer', 20])
+  instance.handleKeyDown('cell:1:1', 'ArrowDown')
+  expect(instance.renderScrollPosition()).toEqual(['.ScrollContainer', 40])
+
+  expect(instance.render()).toContainEqual(expect.objectContaining({ className: 'ScrollContainer', 'data-scrollRevision': '2' }))
+  instance.handleScroll(20, 40, 0, '1')
+  expect(instance.getComponentState().scrollTop).toBe(40)
+  instance.handleScroll(40, 40, 0, '2')
+  instance.handleScroll(20, 40, 0, '2')
+  expect(instance.getComponentState().scrollTop).toBe(20)
 })
 
 test('renders a viewport-sized window and the final absolute row for a million rows', async () => {
@@ -126,6 +250,20 @@ test('renders a viewport-sized window and the final absolute row for a million r
   expect(dom).toContainEqual(
     expect.objectContaining({ childCount: 80, className: 'TableBody', style: 'height: 20000000px; position: relative;' }),
   )
+})
+
+test('binds native scrolling on the CSV scroll container', async () => {
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na\nb')
+  expect(instance.render()).toContainEqual(expect.objectContaining({ className: 'ScrollContainer', onScroll: 'handleScroll' }))
+})
+
+test('updates the visible rows without requesting a scroll on native scroll events', async () => {
+  const lines = ['key', ...Array.from({ length: 240 }, (_, index) => 'row ' + (index + 1))]
+  const instance = await createInstanceWithReadFile(createContext(), async () => lines.join('\n'))
+  expect(instance.render()).not.toContainEqual(expect.objectContaining({ name: 'cell:239:1' }))
+  instance.handleScroll(4220, 600, 0)
+  expect(instance.render()).toContainEqual(expect.objectContaining({ name: 'cell:239:1' }))
+  expect(instance.renderScrollPosition()).toEqual([])
 })
 
 test('clamps wheel scrolling to the content bounds', async () => {
@@ -160,4 +298,128 @@ test('component state edits affect rendering and subsequent cell selection in on
   first.handleDoubleClick('cell:0:1')
   expect(first.getComponentState().value).toBe('edited')
   expect(second.getComponentState().cells).not.toEqual([['edited']])
+})
+
+test.each([
+  ['10', '15'],
+  ['', '42'],
+  ['10', ''],
+])('saves %j to %j and retains adjacent cells on reopen', async (before, after) => {
+  let disk = `name,quantity,note\nApple,${before},red\nPear,20,green\n`
+  const read = async () => disk
+  const write = jest.fn(async (_uri: string, content: string) => {
+    disk = content
+  })
+  const instance = await createInstanceWithReadFile(createContext(), read, write)
+  instance.handleDoubleClick('cell:0:2')
+  instance.handleEvent?.({ name: 'cellEditor', type: 'input', value: after })
+  instance.handleKeyDown('cellEditor', 'Enter')
+  expect(instance.isDirty()).toBe(true)
+  expect(write).not.toHaveBeenCalled()
+  await instance.save()
+  expect(instance.isDirty()).toBe(false)
+  expect(disk).toBe(`name,quantity,note\nApple,${after},red\nPear,20,green\n`)
+  const reopened = await createInstanceWithReadFile(createContext(), read, write)
+  expect(reopened.getComponentState().cells[0]).toEqual(['Apple', after, 'red'])
+})
+
+test('saves added rows and columns and restores them after reopening', async () => {
+  let disk = 'name,quantity,note\n'
+  const read = async () => disk
+  const write = jest.fn(async (_uri: string, content: string) => {
+    disk = content
+  })
+  const instance = await createInstanceWithReadFile(createContext(), read, write)
+  const edit = (row: number, column: number, value: string): void => {
+    instance.handleDoubleClick(`cell:${row}:${column}`)
+    instance.handleEvent?.({ name: 'cellEditor', type: 'input', value })
+    instance.handleKeyDown('cellEditor', 'Enter')
+  }
+  edit(0, 1, 'Apple')
+  edit(0, 2, '4')
+  edit(0, 3, 'fresh')
+  instance.handleEvent?.({ name: 'addRow', type: 'click' })
+  edit(1, 1, 'Pear')
+  instance.handleEvent?.({ name: 'addColumn', type: 'click' })
+  edit(0, 4, 'fruit')
+
+  expect(instance.isDirty()).toBe(true)
+  await instance.save()
+  expect(disk).toBe('name,quantity,note,Column 4\nApple,4,fresh,fruit\nPear,,,\n')
+  const reopened = await createInstanceWithReadFile(createContext(), read, write)
+  expect(reopened.getComponentState().header).toEqual(['name', 'quantity', 'note', 'Column 4'])
+  expect(reopened.getComponentState().cells).toEqual([
+    ['Apple', '4', 'fresh', 'fruit'],
+    ['Pear', '', '', ''],
+  ])
+})
+
+test('saves rows and columns inserted from the cell context menu and restores them after reopening', async () => {
+  let disk = 'name,quantity\nApple,10\nPear,20\n'
+  const read = async () => disk
+  const write = async (_uri: string, content: string): Promise<void> => {
+    disk = content
+  }
+  const instance = await createInstanceWithReadFile(createContext(), read, write)
+  await instance.handleContextMenu({ name: 'cell:0:1', type: 'contextmenu', x: 40, y: 60 })
+  instance.handleAddRowBelow()
+  await instance.handleContextMenu({ name: 'cell:0:1', type: 'contextmenu', x: 40, y: 60 })
+  instance.handleAddColumnRight()
+  await instance.save()
+
+  expect(disk).toBe('name,Column 3,quantity\nApple,,10\n,,\nPear,,20\n')
+  const reopened = await createInstanceWithReadFile(createContext(), read, write)
+  expect(reopened.getComponentState().header).toEqual(['name', 'Column 3', 'quantity'])
+  expect(reopened.getComponentState().cells).toEqual([
+    ['Apple', '', '10'],
+    ['', '', ''],
+    ['Pear', '', '20'],
+  ])
+})
+
+test('Escape and unchanged commits leave the document clean', async () => {
+  const write = jest.fn(async () => {})
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na\n', write)
+  instance.handleDoubleClick('cell:0:1')
+  instance.handleEvent?.({ name: 'cellEditor', type: 'input', value: 'b' })
+  instance.handleKeyDown('cellEditor', 'Escape')
+  expect(instance.isDirty()).toBe(false)
+  instance.handleDoubleClick('cell:0:1')
+  instance.handleKeyDown('cellEditor', 'Enter')
+  await instance.save()
+  expect(instance.isDirty()).toBe(false)
+  expect(write).not.toHaveBeenCalled()
+})
+
+test('failed saves retain committed edits and dirty state for retry', async () => {
+  const write = jest.fn(async () => {
+    throw new Error('disk full')
+  })
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na\n', write)
+  instance.handleDoubleClick('cell:0:1')
+  instance.handleEvent?.({ name: 'cellEditor', type: 'input', value: 'b' })
+  instance.handleKeyDown('cellEditor', 'Enter')
+  await expect(instance.save()).rejects.toThrow('disk full')
+  expect(instance.isDirty()).toBe(true)
+  expect(instance.getComponentState().cells[0]).toEqual(['b'])
+})
+
+test('edits made during a pending save remain dirty', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const instance = await createInstanceWithReadFile(
+    createContext(),
+    async () => 'key\na\n',
+    async () => promise,
+  )
+  const edit = (value: string): void => {
+    instance.handleDoubleClick('cell:0:1')
+    instance.handleEvent?.({ name: 'cellEditor', type: 'input', value })
+    instance.handleKeyDown('cellEditor', 'Enter')
+  }
+  edit('b')
+  const pending = instance.save()
+  edit('c')
+  resolve()
+  await pending
+  expect(instance.isDirty()).toBe(true)
 })
