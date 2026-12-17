@@ -1,12 +1,5 @@
 import type { VirtualDomNode } from '@lvce-editor/virtual-dom-worker'
-import {
-  readFile,
-  writeFile,
-  type MenuEntry,
-  type ViewContext,
-  type ViewEvent,
-  type VirtualDomViewInstance,
-} from '@lvce-editor/api'
+import { readFile, writeFile, type MenuEntry, type ViewContext, type ViewEvent, type VirtualDomViewInstance } from '@lvce-editor/api'
 import type { CsvViewState } from '../CsvViewState/CsvViewState.ts'
 import { parseCsv, serializeCsvEdits } from '../ParseCsv/ParseCsv.ts'
 import { getCellName, renderCsv } from '../RenderCsv/RenderCsv.ts'
@@ -217,11 +210,7 @@ export const createInstanceWithReadFile = async (
 
   // Applies a document change and records the previous grid so it can be undone.
   // The cell position identifies the cell that should be focused after undo or redo.
-  const commitChange = (
-    change: Partial<Pick<CsvViewState, 'cells' | 'header' | 'textArea'>>,
-    rowIndex: number,
-    columnIndex: number,
-  ): void => {
+  const commitChange = (change: Partial<Pick<CsvViewState, 'cells' | 'header' | 'textArea'>>, rowIndex: number, columnIndex: number): void => {
     undoStack.push(createHistoryEntry(rowIndex, columnIndex))
     redoStack.length = 0
     updateState(change)
@@ -374,10 +363,7 @@ export const createInstanceWithReadFile = async (
   const clearCell = (rowIndex: number, columnIndex: number): void => {
     const { cells } = state
     const oldRow = cells[rowIndex]
-    if (!oldRow || columnIndex <= 0 || columnIndex > oldRow.length) {
-      return
-    }
-    if (oldRow[columnIndex - 1] === '') {
+    if (!oldRow || columnIndex <= 0 || columnIndex > oldRow.length || oldRow[columnIndex - 1] === '') {
       return
     }
     const newRow = [...oldRow]

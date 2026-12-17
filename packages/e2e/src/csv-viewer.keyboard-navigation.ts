@@ -8,10 +8,7 @@ export const test: Test = async ({ Command, expect, FileSystem, KeyBoard, Locato
   await Main.openUri(`${tmpDir}/navigation.csv`)
   const firstCell = Locator('.TableBody .TableRow').nth(0).locator('.TableCell').nth(1)
   await expect(firstCell).toHaveText('a')
-  const viewStates = (await Command.execute('Viewlet.getAllStates')) as Record<
-    string,
-    { readonly uid: number; readonly viewId: string }
-  >
+  const viewStates = (await Command.execute('Viewlet.getAllStates')) as Record<string, { readonly uid: number; readonly viewId: string }>
   const extensionView = Object.values(viewStates).find(({ viewId }) => viewId === 'builtin.csv-viewer')
   if (!extensionView) {
     throw new Error('Expected CSV extension view')

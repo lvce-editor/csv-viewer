@@ -10,10 +10,7 @@ export const test: Test = async ({ Command, expect, FileSystem, KeyBoard, Locato
 
   const firstCell = Locator('[id="cell:0:1"]')
   await expect(firstCell).toHaveText('row 1')
-  const viewStates = (await Command.execute('Viewlet.getAllStates')) as Record<
-    string,
-    { readonly uid: number; readonly viewId: string }
-  >
+  const viewStates = (await Command.execute('Viewlet.getAllStates')) as Record<string, { readonly uid: number; readonly viewId: string }>
   const extensionView = Object.values(viewStates).find(({ viewId }) => viewId === 'builtin.csv-viewer')
   if (!extensionView) {
     throw new Error('Expected CSV extension view')
@@ -30,13 +27,7 @@ export const test: Test = async ({ Command, expect, FileSystem, KeyBoard, Locato
   const scrolledCell = Locator('.TableCellFocused')
   await expect(scrolledCell).toHaveText('row 101')
   await expect(scrolledCell).toBeFocused()
-  await Command.execute(
-    'Viewlet.executeViewletCommand',
-    extensionView.uid,
-    'handleViewCommand',
-    'handleDoubleClick',
-    'cell:100:1',
-  )
+  await Command.execute('Viewlet.executeViewletCommand', extensionView.uid, 'handleViewCommand', 'handleDoubleClick', 'cell:100:1')
   const editor = Locator('[name="cellEditor"]')
   await expect(editor).toHaveValue('row 101')
   await expect(editor).toHaveCSS('left', '41px')

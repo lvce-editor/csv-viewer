@@ -95,13 +95,7 @@ const isFocused = (state: Readonly<CsvViewState>, rowIndex: number, columnIndex:
   return !textArea && focusedRowIndex === rowIndex && focusedColumnIndex === columnIndex
 }
 
-const renderCell = (
-  state: Readonly<CsvViewState>,
-  rowIndex: number,
-  columnIndex: number,
-  value: string,
-  info = false,
-): readonly VirtualDomNode[] => {
+const renderCell = (state: Readonly<CsvViewState>, rowIndex: number, columnIndex: number, value: string, info = false): readonly VirtualDomNode[] => {
   const focused = isFocused(state, rowIndex, columnIndex)
   const focusedClassName = focused ? 'TableCellFocused' : ''
   return [

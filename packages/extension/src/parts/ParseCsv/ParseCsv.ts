@@ -66,12 +66,7 @@ const getChangedFieldEdits = (fields: readonly Field[], values: CsvRow): readonl
   return edits
 }
 
-const getAddedFieldEdit = (
-  fields: readonly Field[],
-  values: CsvRow,
-  columnCount: number,
-  addEveryField: boolean,
-): TextEdit | undefined => {
+const getAddedFieldEdit = (fields: readonly Field[], values: CsvRow, columnCount: number, addEveryField: boolean): TextEdit | undefined => {
   const shouldAdd = addEveryField || values.slice(fields.length).some((value) => value !== '')
   if (!shouldAdd || values.length <= fields.length) {
     return undefined
