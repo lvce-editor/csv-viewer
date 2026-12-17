@@ -8,6 +8,10 @@ interface ComponentInfo {
   readonly uid: number
 }
 
+interface CsvComponentState {
+  readonly cells: readonly (readonly string[])[]
+}
+
 export const test: Test = async ({ ComponentState, expect, FileSystem, Locator, Main }) => {
   const tmpDir = await FileSystem.getTmpDir()
   await FileSystem.writeFile(`${tmpDir}/state.csv`, 'name,value\noriginal,1\n')
@@ -19,12 +23,13 @@ export const test: Test = async ({ ComponentState, expect, FileSystem, Locator, 
   if (!component?.editable) {
     throw new Error('Expected editable extension component state')
   }
-  const state = await ComponentState.getState(component.uid)
+  const state = await ComponentState.getState<CsvComponentState>(component.uid)
   const { cells } = state
   if (cells[0][0] !== 'original') {
     throw new Error('Expected live CSV cells')
   }
   await ComponentState.setState(component.uid, { ...state, cells: [['edited', '2']] })
-  const firstCell = Locator('.TableBody .TableRow').first().locator('.TableCell').nth(1)
+  const firstRow = Locator('.TableBody .TableRow').nth(0)
+  const firstCell = firstRow.locator('.TableCell').nth(1)
   await expect(firstCell).toHaveText('edited')
 }

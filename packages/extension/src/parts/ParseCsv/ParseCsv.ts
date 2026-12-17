@@ -38,7 +38,10 @@ const parseFields = (content: string): readonly (readonly Field[])[] => {
   return rows
 }
 
-export const parseCsvLine = (line: string): CsvRow => parseFields(line)[0]?.map((field) => field.value) || []
+export const parseCsvLine = (line: string): CsvRow =>
+  parseFields(line)
+    .at(0)
+    ?.map((field) => field.value) || []
 
 export const parseCsv = (content: string): ParsedCsv => {
   const rows = parseFields(content).map((row) => row.map((field) => field.value))

@@ -7,6 +7,7 @@ export const viewId = 'builtin.csv-viewer'
 export const view: InstanceView<CsvViewInstance, CsvViewState> = {
   create: createInstance,
   eventListeners: [
+    // eslint-disable-next-line virtual-dom/require-event-listener-options -- handleWheel scrolls the grid itself, so preventDefault must cancel native wheel scrolling; a passive listener would ignore it.
     {
       name: 'handleWheel',
       params: ['handleWheel', 'event.deltaY'],
