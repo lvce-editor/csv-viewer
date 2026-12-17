@@ -303,10 +303,7 @@ test('moves focus with arrow keys', async () => {
 })
 
 test.each(['Backspace', 'Delete'])('clears only the selected data cell with %s', async (key) => {
-  const instance = await createInstanceWithReadFile(
-    createContext(),
-    async () => 'name,quantity,note\nApple,10,red\nPear,20,green',
-  )
+  const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity,note\nApple,10,red\nPear,20,green')
   instance.handleEvent?.({ name: 'cell:0:2', type: 'click' })
   instance.handleKeyDown('cell:0:2', key)
   expect(instance.getComponentState().cells).toEqual([
@@ -374,9 +371,7 @@ test('renders a viewport-sized window and the final absolute row for a million r
   expect(dom.filter((node) => node.className === 'TableRow')).toHaveLength(81)
   expect(dom).toContainEqual(expect.objectContaining({ name: 'cell:999999:0' }))
   expect(dom).toContainEqual(expect.objectContaining({ text: '1000000' }))
-  expect(dom).toContainEqual(
-    expect.objectContaining({ childCount: 80, className: 'TableBody', style: 'height: 20000000px; position: relative;' }),
-  )
+  expect(dom).toContainEqual(expect.objectContaining({ childCount: 80, className: 'TableBody', style: 'height: 20000000px; position: relative;' }))
 })
 
 test('binds native scrolling on the CSV scroll container', async () => {
@@ -405,10 +400,7 @@ test('clamps wheel scrolling to the content bounds', async () => {
 })
 
 test('restores cursor state while rereading file content', async () => {
-  const instance = await createInstanceWithReadFile(
-    createContext({ columnIndex: 1, rowIndex: 1, value: 'draft' }),
-    async () => 'key\na\nb',
-  )
+  const instance = await createInstanceWithReadFile(createContext({ columnIndex: 1, rowIndex: 1, value: 'draft' }), async () => 'key\na\nb')
   expect(instance.saveState()).toEqual({
     columnIndex: 1,
     rowIndex: 1,

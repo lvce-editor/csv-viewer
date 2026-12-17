@@ -1,6 +1,7 @@
 import { mergeClassNames, text, VirtualDomElements, type VirtualDomNode } from '@lvce-editor/virtual-dom-worker'
 import type { CsvRow, CsvViewState } from '../CsvViewState/CsvViewState.ts'
 import { getTextAreaPosition } from '../GetTextAreaPosition/GetTextAreaPosition.ts'
+import * as UiStrings from '../UiStrings/UiStrings.ts'
 
 const handleDoubleClick = 'handleDoubleClick'
 const handleInput = 'handleInput'
@@ -95,13 +96,7 @@ const isFocused = (state: Readonly<CsvViewState>, rowIndex: number, columnIndex:
   return !textArea && focusedRowIndex === rowIndex && focusedColumnIndex === columnIndex
 }
 
-const renderCell = (
-  state: Readonly<CsvViewState>,
-  rowIndex: number,
-  columnIndex: number,
-  value: string,
-  info = false,
-): readonly VirtualDomNode[] => {
+const renderCell = (state: Readonly<CsvViewState>, rowIndex: number, columnIndex: number, value: string, info = false): readonly VirtualDomNode[] => {
   const focused = isFocused(state, rowIndex, columnIndex)
   const focusedClassName = focused ? 'TableCellFocused' : ''
   return [
@@ -198,9 +193,9 @@ export const renderCsv = (state: Readonly<CsvViewState>, scrollRevision: number)
     },
     gridActionsNode,
     addRowButtonNode,
-    text('Add row'),
+    text(UiStrings.addRow()),
     addColumnButtonNode,
-    text('Add column'),
+    text(UiStrings.addColumn()),
     { ...scrollContainerNode, 'data-scrollRevision': String(scrollRevision) },
     tableNode,
     ...renderHead(header),

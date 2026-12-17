@@ -75,7 +75,5 @@ export const test: Test = async ({ expect, FileSystem, KeyBoard, Locator, Main }
   await expect(quantityCell).toHaveText('10')
   await expect(dirtyTabs).toHaveCount(0)
 
-  if ((await FileSystem.readFile(uri)) !== fixture) {
-    throw new Error('Undo must not change the CSV file')
-  }
+  await FileSystem.shouldHaveFile(uri, fixture)
 }

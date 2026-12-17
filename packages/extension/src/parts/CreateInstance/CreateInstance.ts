@@ -1,13 +1,6 @@
 import type { VirtualDomNode } from '@lvce-editor/virtual-dom-worker'
-import {
-  readFile,
-  writeFile,
-  type MenuEntry,
-  type ViewContext,
-  type ViewEvent,
-  type VirtualDomViewInstance,
-} from '@lvce-editor/api'
-import type { CsvViewState } from '../CsvViewState/CsvViewState.ts'
+import { readFile, writeFile, type MenuEntry, type ViewContext, type ViewEvent, type VirtualDomViewInstance } from '@lvce-editor/api'
+import type { CsvRow, CsvViewState } from '../CsvViewState/CsvViewState.ts'
 import { parseCsv, serializeCsvEdits } from '../ParseCsv/ParseCsv.ts'
 import { getCellName, renderCsv } from '../RenderCsv/RenderCsv.ts'
 import { toFileUri } from '../ToFileUri/ToFileUri.ts'
@@ -50,6 +43,14 @@ interface SavedState {
 type ReadFile = (uri: string) => Promise<string>
 
 const cellContextMenuId = 'csvViewer.cellContextMenu'
+
+// Index lookups can miss for out-of-range positions.
+const getRow = (cells: readonly CsvRow[], rowIndex: number): CsvRow | undefined => {
+  if (rowIndex < 0 || rowIndex >= cells.length) {
+    return undefined
+  }
+  return cells[rowIndex]
+}
 
 const createEmptyRow = (columnCount: number): string[] => {
   const row: string[] = []
@@ -217,11 +218,7 @@ export const createInstanceWithReadFile = async (
 
   // Applies a document change and records the previous grid so it can be undone.
   // The cell position identifies the cell that should be focused after undo or redo.
-  const commitChange = (
-    change: Partial<Pick<CsvViewState, 'cells' | 'header' | 'textArea'>>,
-    rowIndex: number,
-    columnIndex: number,
-  ): void => {
+  const commitChange = (change: Partial<Pick<CsvViewState, 'cells' | 'header' | 'textArea'>>, rowIndex: number, columnIndex: number): void => {
     undoStack.push(createHistoryEntry(rowIndex, columnIndex))
     redoStack.length = 0
     updateState(change)
@@ -342,7 +339,7 @@ export const createInstanceWithReadFile = async (
   }
 
   const handleInput = (value: unknown): void => {
-    if (state.textArea && typeof value === 'string') {
+    if (typeof value === 'string' && state.textArea) {
       updateState({ value })
     }
   }
@@ -354,7 +351,7 @@ export const createInstanceWithReadFile = async (
 
   const submitEdit = (): void => {
     const { cells, columnIndex, rowIndex, value } = state
-    const oldRow = cells[rowIndex] || (rowIndex === 0 ? createEmptyRow(state.header.length) : undefined)
+    const oldRow = getRow(cells, rowIndex) || (rowIndex === 0 ? createEmptyRow(state.header.length) : undefined)
     if (!oldRow || columnIndex <= 0 || columnIndex > state.header.length) {
       cancelEdit()
       return
@@ -373,11 +370,8 @@ export const createInstanceWithReadFile = async (
 
   const clearCell = (rowIndex: number, columnIndex: number): void => {
     const { cells } = state
-    const oldRow = cells[rowIndex]
-    if (!oldRow || columnIndex <= 0 || columnIndex > oldRow.length) {
-      return
-    }
-    if (oldRow[columnIndex - 1] === '') {
+    const oldRow = getRow(cells, rowIndex)
+    if (!oldRow || columnIndex <= 0 || columnIndex > oldRow.length || oldRow[columnIndex - 1] === '') {
       return
     }
     const newRow = [...oldRow]

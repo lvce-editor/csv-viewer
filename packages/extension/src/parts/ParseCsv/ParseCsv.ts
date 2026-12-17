@@ -38,7 +38,10 @@ const parseFields = (content: string): readonly (readonly Field[])[] => {
   return rows
 }
 
-export const parseCsvLine = (line: string): CsvRow => parseFields(line)[0]?.map((field) => field.value) || []
+export const parseCsvLine = (line: string): CsvRow =>
+  parseFields(line)
+    .at(0)
+    ?.map((field) => field.value) || []
 
 export const parseCsv = (content: string): ParsedCsv => {
   const rows = parseFields(content).map((row) => row.map((field) => field.value))
@@ -66,12 +69,7 @@ const getChangedFieldEdits = (fields: readonly Field[], values: CsvRow): readonl
   return edits
 }
 
-const getAddedFieldEdit = (
-  fields: readonly Field[],
-  values: CsvRow,
-  columnCount: number,
-  addEveryField: boolean,
-): TextEdit | undefined => {
+const getAddedFieldEdit = (fields: readonly Field[], values: CsvRow, columnCount: number, addEveryField: boolean): TextEdit | undefined => {
   const shouldAdd = addEveryField || values.slice(fields.length).some((value) => value !== '')
   if (!shouldAdd || values.length <= fields.length) {
     return undefined

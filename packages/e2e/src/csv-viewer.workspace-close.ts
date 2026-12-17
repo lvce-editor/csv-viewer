@@ -2,7 +2,7 @@ import type { Test } from '@lvce-editor/test-with-playwright'
 
 export const name = 'csv-viewer.workspace-close'
 
-export const test: Test = async ({ Command, expect, FileSystem, Locator, Main }) => {
+export const test: Test = async ({ Command, expect, FileSystem, Locator, Main, Workspace }) => {
   const table = Locator('.Table')
   const iframes = Locator('.WebViewIframe')
   const tmpDir = await FileSystem.getTmpDir()
@@ -13,7 +13,7 @@ export const test: Test = async ({ Command, expect, FileSystem, Locator, Main })
   await Command.execute('Workspace.setPath', workspace)
   await Main.openUri(`${workspace}/test.csv`)
   await expect(table).toBeVisible()
-  await Command.execute('Workspace.close')
+  await Workspace.close()
 
   if ((await Command.execute('Workspace.getPath')) !== '') {
     throw new Error('Expected Close Workspace to clear the workspace path')
