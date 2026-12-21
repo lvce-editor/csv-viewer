@@ -4,7 +4,7 @@ import { view, viewId } from '../src/parts/CsvView/CsvView.ts'
 test('registers the CSV virtual DOM view', () => {
   expect(view.id).toBe(viewId)
   expect(view.kind).toBe('virtualDom')
-  expect(view.eventListeners).toEqual([
+  expect(view.eventListeners).toStrictEqual([
     // eslint-disable-next-line virtual-dom/require-event-listener-options -- mirrors the non-passive handleWheel listener in CsvView.ts.
     {
       name: 'handleWheel',
