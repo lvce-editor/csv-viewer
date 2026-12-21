@@ -71,7 +71,7 @@ test.each(['cell:0:0', 'cell:0:3', 'cell:4:1'])('does not edit non-data cell %s 
 
 test('renders a complete editable row for a header-only CSV and preserves neighboring fields', async () => {
   const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity,note\n')
-  expect(instance.getComponentState().cells).toEqual([])
+  expect(instance.getComponentState().cells).toStrictEqual([])
   for (const name of ['cell:0:1', 'cell:0:2', 'cell:0:3']) {
     expect(instance.render()).toContainEqual(expect.objectContaining({ name }))
   }
@@ -82,18 +82,18 @@ test('renders a complete editable row for a header-only CSV and preserves neighb
   instance.handleDoubleClick('cell:0:2')
   instance.handleEvent?.({ name: 'cellEditor', type: 'input', value: '4' })
   instance.handleKeyDown('cellEditor', 'Enter')
-  expect(instance.getComponentState().cells).toEqual([['Apple', '4', '']])
+  expect(instance.getComponentState().cells).toStrictEqual([['Apple', '4', '']])
 })
 
 test('supports empty CSVs and repeated row and column insertion', async () => {
   const instance = await createInstanceWithReadFile(createContext(), async () => '')
   expect(instance.render()).toContainEqual(expect.objectContaining({ name: 'cell:0:1' }))
   instance.handleEvent?.({ name: 'addColumn', type: 'click' })
-  expect(instance.getComponentState().header).toEqual(['Column 1', 'Column 2'])
-  expect(instance.getComponentState().cells).toEqual([])
+  expect(instance.getComponentState().header).toStrictEqual(['Column 1', 'Column 2'])
+  expect(instance.getComponentState().cells).toStrictEqual([])
   instance.handleEvent?.({ name: 'addRow', type: 'click' })
   instance.handleEvent?.({ name: 'addRow', type: 'click' })
-  expect(instance.getComponentState().cells).toEqual([
+  expect(instance.getComponentState().cells).toStrictEqual([
     ['', ''],
     ['', ''],
   ])
@@ -108,12 +108,12 @@ test('opens a cell context menu at the pointer and captures the clicked cell', a
   await instance.handleEvent?.({ name: 'cell:0:1', type: 'contextmenu', x: 40, y: 60 })
 
   expect(context.showContextMenu).toHaveBeenCalledWith('csvViewer.cellContextMenu', 40, 60)
-  expect(instance.getMenuEntries?.('csvViewer.cellContextMenu')).toEqual([
+  expect(instance.getMenuEntries?.('csvViewer.cellContextMenu')).toStrictEqual([
     expect.objectContaining({ id: 'addRowBelow', label: 'Add row below' }),
     expect.objectContaining({ id: 'addColumnRight', label: 'Add column right' }),
   ])
   instance.handleAddRowBelow()
-  expect(instance.getComponentState().cells).toEqual([
+  expect(instance.getComponentState().cells).toStrictEqual([
     ['Apple', '10'],
     ['', ''],
     ['Pear', '20'],
@@ -125,34 +125,34 @@ test('inserts context menu columns after the target, including at the last colum
   const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity\nApple,10\nPear,20')
   await instance.handleContextMenu({ name: 'cell:0:1', type: 'contextmenu', x: 40, y: 60 })
   instance.handleAddColumnRight()
-  expect(instance.getComponentState().header).toEqual(['name', 'Column 3', 'quantity'])
-  expect(instance.getComponentState().cells).toEqual([
+  expect(instance.getComponentState().header).toStrictEqual(['name', 'Column 3', 'quantity'])
+  expect(instance.getComponentState().cells).toStrictEqual([
     ['Apple', '', '10'],
     ['Pear', '', '20'],
   ])
 
   await instance.handleContextMenu({ name: 'cell:1:3', type: 'contextmenu', x: 280, y: 80 })
   instance.handleAddColumnRight()
-  expect(instance.getComponentState().header).toEqual(['name', 'Column 3', 'quantity', 'Column 4'])
-  expect(instance.getComponentState().cells[1]).toEqual(['Pear', '', '20', ''])
+  expect(instance.getComponentState().header).toStrictEqual(['name', 'Column 3', 'quantity', 'Column 4'])
+  expect(instance.getComponentState().cells[1]).toStrictEqual(['Pear', '', '20', ''])
 })
 
 test('dismissing a cell context menu leaves the CSV unchanged', async () => {
   const instance = await createInstanceWithReadFile(createContext(), async () => 'name\nApple')
   await instance.handleContextMenu({ name: 'cell:0:1', type: 'contextmenu', x: 40, y: 60 })
-  expect(instance.getComponentState().cells).toEqual([['Apple']])
+  expect(instance.getComponentState().cells).toStrictEqual([['Apple']])
   expect(instance.isDirty()).toBe(false)
 })
 
 test('pads ragged rows to the widest existing row before extending columns', async () => {
   const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity,note\nApple,4\nPear,2,ripe,extra')
-  expect(instance.getComponentState().header).toEqual(['name', 'quantity', 'note', ''])
-  expect(instance.getComponentState().cells).toEqual([
+  expect(instance.getComponentState().header).toStrictEqual(['name', 'quantity', 'note', ''])
+  expect(instance.getComponentState().cells).toStrictEqual([
     ['Apple', '4', '', ''],
     ['Pear', '2', 'ripe', 'extra'],
   ])
   instance.handleEvent?.({ name: 'addColumn', type: 'click' })
-  expect(instance.getComponentState().cells).toEqual([
+  expect(instance.getComponentState().cells).toStrictEqual([
     ['Apple', '4', '', '', ''],
     ['Pear', '2', 'ripe', 'extra', ''],
   ])
@@ -171,14 +171,14 @@ test('undoes committed cell edits in reverse order and preserves the other cells
   const instance = await createInstanceWithReadFile(createContext(), async () => repeatCsv, write)
   commitCellEdit(instance, 'cell:0:1', 'Apricot')
   commitCellEdit(instance, 'cell:0:2', '17')
-  expect(instance.getComponentState().cells).toEqual([
+  expect(instance.getComponentState().cells).toStrictEqual([
     ['Apricot', '17', 'red'],
     ['Pear', '20', 'green'],
     ['Plum', '30', 'purple'],
   ])
 
   instance.handleKeyDown('cell:0:2', 'z', true, false, false)
-  expect(instance.getComponentState().cells).toEqual([
+  expect(instance.getComponentState().cells).toStrictEqual([
     ['Apricot', '10', 'red'],
     ['Pear', '20', 'green'],
     ['Plum', '30', 'purple'],
@@ -186,7 +186,7 @@ test('undoes committed cell edits in reverse order and preserves the other cells
   expect(instance.renderFocus()).toBe('[id="cell:0:2"]')
 
   instance.handleKeyDown('cell:0:2', 'z', false, true, false)
-  expect(instance.getComponentState().cells).toEqual([
+  expect(instance.getComponentState().cells).toStrictEqual([
     ['Apple', '10', 'red'],
     ['Pear', '20', 'green'],
     ['Plum', '30', 'purple'],
@@ -198,7 +198,7 @@ test('undoes committed cell edits in reverse order and preserves the other cells
   expect(write).not.toHaveBeenCalled()
 
   instance.handleKeyDown('cell:0:1', 'z', true, false, false)
-  expect(instance.getComponentState().cells[0]).toEqual(['Apple', '10', 'red'])
+  expect(instance.getComponentState().cells[0]).toStrictEqual(['Apple', '10', 'red'])
 })
 
 test('redoes undone cell edits and clears redo history after a new edit', async () => {
@@ -207,19 +207,19 @@ test('redoes undone cell edits and clears redo history after a new edit', async 
   commitCellEdit(instance, 'cell:0:2', '17')
   instance.handleKeyDown('cell:0:2', 'z', true, false, false)
   instance.handleKeyDown('cell:0:2', 'z', true, false, false)
-  expect(instance.getComponentState().cells[0]).toEqual(['Apple', '10', 'red'])
+  expect(instance.getComponentState().cells[0]).toStrictEqual(['Apple', '10', 'red'])
 
   instance.handleKeyDown('cell:0:1', 'Z', true, false, true)
-  expect(instance.getComponentState().cells[0]).toEqual(['Apricot', '10', 'red'])
+  expect(instance.getComponentState().cells[0]).toStrictEqual(['Apricot', '10', 'red'])
   expect(instance.renderFocus()).toBe('[id="cell:0:1"]')
   instance.handleKeyDown('cell:0:1', 'y', true, false, false)
-  expect(instance.getComponentState().cells[0]).toEqual(['Apricot', '17', 'red'])
+  expect(instance.getComponentState().cells[0]).toStrictEqual(['Apricot', '17', 'red'])
   expect(instance.isDirty()).toBe(true)
 
   instance.handleKeyDown('cell:0:2', 'z', true, false, false)
   commitCellEdit(instance, 'cell:1:1', 'Peach')
   instance.handleKeyDown('cell:1:1', 'y', true, false, false)
-  expect(instance.getComponentState().cells).toEqual([
+  expect(instance.getComponentState().cells).toStrictEqual([
     ['Apricot', '10', 'red'],
     ['Peach', '20', 'green'],
     ['Plum', '30', 'purple'],
@@ -232,12 +232,12 @@ test('does not add undo history for canceled or unchanged edits', async () => {
   instance.handleDoubleClick('cell:1:1')
   instance.handleEvent?.({ name: 'cellEditor', type: 'input', value: 'discarded' })
   instance.handleEditorKeyDown('cellEditor', 'Escape')
-  expect(instance.getComponentState().cells[1]).toEqual(['Pear', '20', 'green'])
+  expect(instance.getComponentState().cells[1]).toStrictEqual(['Pear', '20', 'green'])
   instance.handleDoubleClick('cell:2:1')
   instance.handleEditorKeyDown('cellEditor', 'Enter')
 
   instance.handleKeyDown('cell:2:1', 'z', true, false, false)
-  expect(instance.getComponentState().cells).toEqual([
+  expect(instance.getComponentState().cells).toStrictEqual([
     ['Apple', '10', 'red'],
     ['Pear', '20', 'green'],
     ['Plum', '30', 'purple'],
@@ -250,17 +250,17 @@ test('undoes cleared cells and inserted rows and columns', async () => {
   instance.handleKeyDown('cell:1:2', 'Delete')
   instance.handleEvent?.({ name: 'addRow', type: 'click' })
   instance.handleEvent?.({ name: 'addColumn', type: 'click' })
-  expect(instance.getComponentState().header).toEqual(['name', 'quantity', 'note', 'Column 4'])
+  expect(instance.getComponentState().header).toStrictEqual(['name', 'quantity', 'note', 'Column 4'])
   expect(instance.getComponentState().cells).toHaveLength(4)
 
   instance.handleKeyDown('cell:3:4', 'z', true, false, false)
-  expect(instance.getComponentState().header).toEqual(['name', 'quantity', 'note'])
+  expect(instance.getComponentState().header).toStrictEqual(['name', 'quantity', 'note'])
   expect(instance.getComponentState().cells).toHaveLength(4)
   instance.handleKeyDown('cell:3:1', 'z', true, false, false)
   expect(instance.getComponentState().cells).toHaveLength(3)
   expect(instance.renderFocus()).toBe('[id="cell:2:1"]')
   instance.handleKeyDown('cell:2:1', 'z', true, false, false)
-  expect(instance.getComponentState().cells[1]).toEqual(['Pear', '20', 'green'])
+  expect(instance.getComponentState().cells[1]).toStrictEqual(['Pear', '20', 'green'])
   expect(instance.isDirty()).toBe(false)
 })
 
@@ -271,7 +271,7 @@ test('ignores undo shortcuts without a modifier and while editing text', async (
   instance.handleDoubleClick('cell:0:1')
   instance.handleEditorKeyDown('cellEditor', 'z')
   expect(instance.getComponentState()).toMatchObject({ textArea: true, value: 'Apricot' })
-  expect(instance.getComponentState().cells[0]).toEqual(['Apricot', '10', 'red'])
+  expect(instance.getComponentState().cells[0]).toStrictEqual(['Apricot', '10', 'red'])
 })
 
 test('keeps undo history isolated between view instances', async () => {
@@ -279,10 +279,10 @@ test('keeps undo history isolated between view instances', async () => {
   const second = await createInstanceWithReadFile(createContext(), async () => repeatCsv)
   commitCellEdit(first, 'cell:0:1', 'Apricot')
   second.handleKeyDown('cell:0:1', 'z', true, false, false)
-  expect(second.getComponentState().cells[0]).toEqual(['Apple', '10', 'red'])
-  expect(first.getComponentState().cells[0]).toEqual(['Apricot', '10', 'red'])
+  expect(second.getComponentState().cells[0]).toStrictEqual(['Apple', '10', 'red'])
+  expect(first.getComponentState().cells[0]).toStrictEqual(['Apricot', '10', 'red'])
   first.handleKeyDown('cell:0:1', 'z', true, false, false)
-  expect(first.getComponentState().cells[0]).toEqual(['Apple', '10', 'red'])
+  expect(first.getComponentState().cells[0]).toStrictEqual(['Apple', '10', 'red'])
 })
 
 test('cancels editing and preserves the old value', async () => {
@@ -306,13 +306,13 @@ test.each(['Backspace', 'Delete'])('clears only the selected data cell with %s',
   const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity,note\nApple,10,red\nPear,20,green')
   instance.handleEvent?.({ name: 'cell:0:2', type: 'click' })
   instance.handleKeyDown('cell:0:2', key)
-  expect(instance.getComponentState().cells).toEqual([
+  expect(instance.getComponentState().cells).toStrictEqual([
     ['Apple', '', 'red'],
     ['Pear', '20', 'green'],
   ])
   expect(instance.renderFocus()).toBe('[id="cell:0:2"]')
   instance.handleKeyDown('cell:0:2', key)
-  expect(instance.getComponentState().cells).toEqual([
+  expect(instance.getComponentState().cells).toStrictEqual([
     ['Apple', '', 'red'],
     ['Pear', '20', 'green'],
   ])
@@ -322,11 +322,11 @@ test('does not clear row headings, headers, invalid cells, or text while editing
   const instance = await createInstanceWithReadFile(createContext(), async () => 'name,quantity\nApple,10')
   instance.handleKeyDown('cell:0:0', 'Delete')
   instance.handleKeyDown('cell:4:1', 'Delete')
-  expect(instance.getComponentState().cells).toEqual([['Apple', '10']])
+  expect(instance.getComponentState().cells).toStrictEqual([['Apple', '10']])
   instance.handleDoubleClick('cell:0:2')
   instance.handleKeyDown('cellEditor', 'Backspace')
   expect(instance.getComponentState().value).toBe('10')
-  expect(instance.getComponentState().cells).toEqual([['Apple', '10']])
+  expect(instance.getComponentState().cells).toStrictEqual([['Apple', '10']])
 })
 
 test('scrolls keyboard focus into view', async () => {
@@ -339,17 +339,17 @@ test('scrolls keyboard focus into view', async () => {
   }
   expect(instance.getComponentState().rowIndex).toBe(10)
   expect(instance.getComponentState().scrollTop).toBeGreaterThan(0)
-  expect(instance.renderScrollPosition()).toEqual(['.ScrollContainer', instance.getComponentState().scrollTop])
-  expect(instance.renderScrollPosition()).toEqual([])
+  expect(instance.renderScrollPosition()).toStrictEqual(['.ScrollContainer', instance.getComponentState().scrollTop])
+  expect(instance.renderScrollPosition()).toStrictEqual([])
 })
 
 test('keeps the latest keyboard scroll when the browser reports an earlier request', async () => {
   const instance = await createInstanceWithReadFile(createContext(), async () => 'key\na\nb\nc')
   instance.handleScroll(0, 40, 0)
   instance.handleKeyDown('cell:0:1', 'ArrowDown')
-  expect(instance.renderScrollPosition()).toEqual(['.ScrollContainer', 20])
+  expect(instance.renderScrollPosition()).toStrictEqual(['.ScrollContainer', 20])
   instance.handleKeyDown('cell:1:1', 'ArrowDown')
-  expect(instance.renderScrollPosition()).toEqual(['.ScrollContainer', 40])
+  expect(instance.renderScrollPosition()).toStrictEqual(['.ScrollContainer', 40])
 
   expect(instance.render()).toContainEqual(expect.objectContaining({ className: 'ScrollContainer', 'data-scrollRevision': '2' }))
   instance.handleScroll(20, 40, 0, '1')
@@ -385,7 +385,7 @@ test('updates the visible rows without requesting a scroll on native scroll even
   expect(instance.render()).not.toContainEqual(expect.objectContaining({ name: 'cell:239:1' }))
   instance.handleScroll(4220, 600, 0)
   expect(instance.render()).toContainEqual(expect.objectContaining({ name: 'cell:239:1' }))
-  expect(instance.renderScrollPosition()).toEqual([])
+  expect(instance.renderScrollPosition()).toStrictEqual([])
 })
 
 test('clamps wheel scrolling to the content bounds', async () => {
@@ -401,7 +401,7 @@ test('clamps wheel scrolling to the content bounds', async () => {
 
 test('restores cursor state while rereading file content', async () => {
   const instance = await createInstanceWithReadFile(createContext({ columnIndex: 1, rowIndex: 1, value: 'draft' }), async () => 'key\na\nb')
-  expect(instance.saveState()).toEqual({
+  expect(instance.saveState()).toStrictEqual({
     columnIndex: 1,
     rowIndex: 1,
     uri: '/test.csv',
@@ -416,7 +416,7 @@ test('component state edits affect rendering and subsequent cell selection in on
   expect(JSON.stringify(first.render())).toContain('edited')
   first.handleDoubleClick('cell:0:1')
   expect(first.getComponentState().value).toBe('edited')
-  expect(second.getComponentState().cells).not.toEqual([['edited']])
+  expect(second.getComponentState().cells).not.toStrictEqual([['edited']])
 })
 
 test.each([
@@ -439,7 +439,7 @@ test.each([
   expect(instance.isDirty()).toBe(false)
   expect(disk).toBe(`name,quantity,note\nApple,${after},red\nPear,20,green\n`)
   const reopened = await createInstanceWithReadFile(createContext(), read, write)
-  expect(reopened.getComponentState().cells[0]).toEqual(['Apple', after, 'red'])
+  expect(reopened.getComponentState().cells[0]).toStrictEqual(['Apple', after, 'red'])
 })
 
 test('saves added rows and columns and restores them after reopening', async () => {
@@ -466,8 +466,8 @@ test('saves added rows and columns and restores them after reopening', async () 
   await instance.save()
   expect(disk).toBe('name,quantity,note,Column 4\nApple,4,fresh,fruit\nPear,,,\n')
   const reopened = await createInstanceWithReadFile(createContext(), read, write)
-  expect(reopened.getComponentState().header).toEqual(['name', 'quantity', 'note', 'Column 4'])
-  expect(reopened.getComponentState().cells).toEqual([
+  expect(reopened.getComponentState().header).toStrictEqual(['name', 'quantity', 'note', 'Column 4'])
+  expect(reopened.getComponentState().cells).toStrictEqual([
     ['Apple', '4', 'fresh', 'fruit'],
     ['Pear', '', '', ''],
   ])
@@ -488,8 +488,8 @@ test('saves rows and columns inserted from the cell context menu and restores th
 
   expect(disk).toBe('name,Column 3,quantity\nApple,,10\n,,\nPear,,20\n')
   const reopened = await createInstanceWithReadFile(createContext(), read, write)
-  expect(reopened.getComponentState().header).toEqual(['name', 'Column 3', 'quantity'])
-  expect(reopened.getComponentState().cells).toEqual([
+  expect(reopened.getComponentState().header).toStrictEqual(['name', 'Column 3', 'quantity'])
+  expect(reopened.getComponentState().cells).toStrictEqual([
     ['Apple', '', '10'],
     ['', '', ''],
     ['Pear', '', '20'],
@@ -520,7 +520,7 @@ test('failed saves retain committed edits and dirty state for retry', async () =
   instance.handleKeyDown('cellEditor', 'Enter')
   await expect(instance.save()).rejects.toThrow('disk full')
   expect(instance.isDirty()).toBe(true)
-  expect(instance.getComponentState().cells[0]).toEqual(['b'])
+  expect(instance.getComponentState().cells[0]).toStrictEqual(['b'])
 })
 
 test('edits made during a pending save remain dirty', async () => {
