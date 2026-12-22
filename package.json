@@ -23,7 +23,7 @@
   },
   "license": "MIT",
   "devDependencies": {
-    "@lvce-editor/eslint-config": "^20.0.1",
+    "@lvce-editor/eslint-config": "^20.0.2",
     "@lvce-editor/test-with-playwright": "22.39.2",
     "@types/node": "^22.7.7",
     "eslint": "10.12.0",
