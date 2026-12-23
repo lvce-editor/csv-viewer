@@ -37,7 +37,7 @@ jobs:
 
   build-release:
     permissions:
-      contents: write
+      contents: read
     name: build-release
     needs: ['create-release']
     runs-on: ubuntu-24.04
@@ -75,14 +75,33 @@ jobs:
           mv "extension.tar.br" "$staging.tar.br"
           echo "ASSET=$staging.tar.br" >> $GITHUB_ENV
 
+      - name: Upload release archive artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-archive
+          path: csv-viewer-${{ needs.create-release.outputs.rg_version }}.tar.br
+          if-no-files-found: error
+
+  publish-release:
+    name: publish-release
+    needs: ['create-release', 'build-release']
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Download release archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --name release-archive --dir ./.tmp/release
       - name: Upload release archive
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ needs.create-release.outputs.rg_version }}" "${{ env.ASSET }}" --clobber
-
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.create-release.outputs.rg_version }}" ./.tmp/release/* --clobber
       - name: Publish GitHub release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           VERSION="${{ needs.create-release.outputs.rg_version }}"
-          gh release edit $VERSION --draft=false
+          gh release edit "$VERSION" --draft=false
